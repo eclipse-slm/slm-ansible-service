@@ -1,0 +1,207 @@
+name: Build
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - release/*
+      - feature/*
+      - fix/*
+  pull_request:
+    branches:
+      - main
+      - develop
+  workflow_dispatch:
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      should_snapshot_deploy: ${{ steps.evaluate.outputs.should_snapshot_deploy }}
+      should_release_deploy: ${{ steps.evaluate.outputs.should_release_deploy }}
+      should_verify: ${{ steps.evaluate.outputs.should_verify }}
+      should_branch_deploy: ${{ steps.evaluate.outputs.should_branch_deploy }}
+      branch_tag: ${{ steps.evaluate.outputs.branch_tag }}
+      skip_docker_images: ${{ steps.evaluate.outputs.skip_docker_images }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Determine workflow mode
+        id: evaluate
+        shell: bash
+        env:
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git fetch --tags --force
+          STABLE_SEMVER_REGEX='^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          HAS_RELEASE_TAG=false
+          while IFS= read -r tag; do
+            if [[ "$tag" =~ $STABLE_SEMVER_REGEX ]]; then
+              HAS_RELEASE_TAG=true
+              break
+            fi
+          done < <(git tag --points-at "$GITHUB_SHA")
+
+          SHOULD_SNAPSHOT_DEPLOY=false
+          SHOULD_RELEASE_DEPLOY=false
+          SHOULD_VERIFY=false
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            # PRs from feature/* and fix/* branches of this repository are already built by the push event of the
+            # branch (same commit, checks are shown on the PR), so the PR event does not build them a second time.
+            if [[ "$PR_HEAD_REPO" != "$GITHUB_REPOSITORY" || ! "$PR_HEAD_REF" =~ ^(feature|fix)/ ]]; then
+              SHOULD_VERIFY=true
+            fi
+          elif [[ "$GITHUB_REF_NAME" == "develop" ]]; then
+            SHOULD_SNAPSHOT_DEPLOY=true
+          elif [[ "$GITHUB_REF_NAME" == "main" && "$HAS_RELEASE_TAG" == "true" ]]; then
+            SHOULD_RELEASE_DEPLOY=true
+          elif [[ "$GITHUB_REF_NAME" == "main" ]]; then
+            # main is the default branch of this repository (there is no develop branch): every push is a snapshot
+            SHOULD_SNAPSHOT_DEPLOY=true
+          else
+            SHOULD_VERIFY=true
+          fi
+
+          SHOULD_BRANCH_DEPLOY=false
+          BRANCH_TAG=""
+          if [[ "$GITHUB_REF_NAME" =~ ^feature/ || "$GITHUB_REF_NAME" =~ ^fix/ ]]; then
+            SHOULD_BRANCH_DEPLOY=true
+            BRANCH_TAG=$(echo "$GITHUB_REF_NAME" | tr '/' '-')
+          fi
+
+          # Docker images are only needed when they get pushed (deploy builds, branch deploys).
+          SKIP_DOCKER_IMAGES=false
+          if [[ "$SHOULD_VERIFY" == "true" && "$SHOULD_BRANCH_DEPLOY" != "true" ]]; then
+            SKIP_DOCKER_IMAGES=true
+          fi
+
+          {
+            echo "should_snapshot_deploy=$SHOULD_SNAPSHOT_DEPLOY"
+            echo "should_release_deploy=$SHOULD_RELEASE_DEPLOY"
+            echo "should_verify=$SHOULD_VERIFY"
+            echo "should_branch_deploy=$SHOULD_BRANCH_DEPLOY"
+            echo "branch_tag=$BRANCH_TAG"
+            echo "skip_docker_images=$SKIP_DOCKER_IMAGES"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.should_verify == 'true' || needs.prepare.outputs.should_snapshot_deploy == 'true' || needs.prepare.outputs.should_release_deploy == 'true' || needs.prepare.outputs.should_branch_deploy == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      # Maven >= 3.10 scopes credentials to the origins declared for the server id, and setup-java does not declare
+      # https://central.sonatype.com yet; credentialScope=id restores the id-only matching (see vault-client).
+      MAVEN_CLI_OPTS: "--batch-mode --errors --show-version --no-transfer-progress -Dmaven.repository.credentialScope=id"
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+          server-id: central
+          server-username: MAVEN_USERNAME
+          server-password: MAVEN_PASSWORD
+          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+      - name: Log in to GitHub Container Registry
+        if: needs.prepare.outputs.skip_docker_images != 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build, test, push the Docker image and upload the snapshot to Maven Central
+        if: needs.prepare.outputs.should_snapshot_deploy == 'true'
+        run: mvn $MAVEN_CLI_OPTS -Dgpg.skip=false deploy
+        env:
+          MAVEN_USERNAME: ${{ secrets.CENTRAL_SONATYPE_TOKEN_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.CENTRAL_SONATYPE_TOKEN_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      - name: Build, test, push the Docker image and release to Maven Central
+        if: needs.prepare.outputs.should_release_deploy == 'true'
+        run: mvn $MAVEN_CLI_OPTS -Prelease -Dgpg.skip=false deploy
+        env:
+          MAVEN_USERNAME: ${{ secrets.CENTRAL_SONATYPE_TOKEN_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.CENTRAL_SONATYPE_TOKEN_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      - name: Build and test
+        if: needs.prepare.outputs.should_verify == 'true' || needs.prepare.outputs.should_branch_deploy == 'true'
+        run: mvn $MAVEN_CLI_OPTS -Dgpg.skip=true -Ddocker.image.skip=${{ needs.prepare.outputs.skip_docker_images }} verify
+      - name: Retag and push the Docker image with the branch tag
+        if: needs.prepare.outputs.should_branch_deploy == 'true'
+        run: |
+          VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+          BRANCH_TAG="${{ needs.prepare.outputs.branch_tag }}"
+          echo "Retagging images from :${VERSION} to :${BRANCH_TAG}"
+          docker images --format "{{.Repository}}:{{.Tag}}" \
+            | grep "^ghcr.io/eclipse-slm/slm-ansible-service/.*:${VERSION}$" \
+            | while IFS= read -r image; do
+                REPO="${image%:*}"
+                docker tag "$image" "${REPO}:${BRANCH_TAG}"
+                echo "${REPO}:${BRANCH_TAG}"
+              done > /tmp/branch-images.txt
+          # ghcr.io sporadically answers "unknown blob" for layers that were just pushed, so every push is retried
+          xargs -a /tmp/branch-images.txt -I{} sh -c 'for attempt in 1 2 3; do docker push "{}" && break; [ "$attempt" -lt 3 ] || { echo "Push of {} failed" >&2; exit 1; }; sleep $((attempt * 10)); done'
+      - name: Log test output on failure
+        if: failure() || cancelled()
+        run: find . -type f \( -path "*surefire-reports/*-output.txt" -o -path "*failsafe-reports/*-output.txt" \) -exec tail -n +1 {} +
+
+  execution-environments:
+    # Base image `ee-base` of ee/ (default image of the jobs). Capability and profiler images are built by their
+    # repositories (reusable workflow build-execution-environment.yml of this repository).
+    # The base image has its own version (ee/base/VERSION); a published base version is never overwritten (build.sh
+    # skips the push of an existing version tag).
+    needs: prepare
+    if: needs.prepare.outputs.should_snapshot_deploy == 'true' || needs.prepare.outputs.should_release_deploy == 'true' || needs.prepare.outputs.should_branch_deploy == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check base image version bump
+        # Warns if base/ changed in the pushed commits without a bump of base/VERSION while that version is published.
+        # Best effort: skipped if the diff range cannot be determined.
+        continue-on-error: true
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          BASE_VERSION=$(tr -d '[:space:]' < ee/base/VERSION)
+          if [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]] || ! git fetch --no-tags --depth=1 origin "$BEFORE" >/dev/null 2>&1; then
+            echo "Diff range unknown, skipping the check"; exit 0
+          fi
+          CHANGED=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- ee/base/) || { echo "Diff failed, skipping the check"; exit 0; }
+          if [[ -n "$CHANGED" ]] && ! grep -qx 'ee/base/VERSION' <<<"$CHANGED" \
+              && docker manifest inspect "ghcr.io/eclipse-slm/slm-ansible-service/ee-base:${BASE_VERSION}" >/dev/null 2>&1; then
+            echo "::warning file=ee/base/VERSION::ee/base/ changed but base/VERSION (${BASE_VERSION}) was not bumped; ghcr.io/eclipse-slm/slm-ansible-service/ee-base:${BASE_VERSION} is published and stays unchanged"
+          fi
+      - name: Build and push the base execution environment image
+        run: |
+          EXTRA_TAGS=""
+          PUSH_BASE_VERSION=true
+          if [[ "${{ needs.prepare.outputs.should_snapshot_deploy }}" == "true" ]]; then
+            EXTRA_TAGS="${GITHUB_REF_NAME}"
+          elif [[ "${{ needs.prepare.outputs.should_release_deploy }}" == "true" ]]; then
+            EXTRA_TAGS="latest"
+          elif [[ "${{ needs.prepare.outputs.should_branch_deploy }}" == "true" ]]; then
+            # like the service image of a branch deploy: only the branch tag, the version tag stays with develop/releases
+            EXTRA_TAGS="${{ needs.prepare.outputs.branch_tag }}"
+            PUSH_BASE_VERSION=false
+          fi
+          echo "Building execution environment: base :$(cat ee/base/VERSION) ${EXTRA_TAGS}"
+          EXTRA_TAGS="$EXTRA_TAGS" PUSH_BASE_VERSION="$PUSH_BASE_VERSION" PUSH=true ee/build.sh
