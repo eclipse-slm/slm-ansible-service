@@ -1,5 +1,6 @@
 package org.eclipse.slm.ansible_service.service.app.config;
 
+import org.eclipse.slm.ansible_service.service.app.registry.RegistryCredentials;
 import org.eclipse.slm.ansible_service.service.app.context.JobContextResolver;
 import org.eclipse.slm.ansible_service.service.app.context.VaultSecretReaderFactory;
 import org.eclipse.slm.ansible_service.service.app.jobs.JobRunner;
@@ -28,8 +29,9 @@ import java.util.concurrent.ExecutorService;
 public class JobBeans {
 
     @Bean
-    JobContainerLauncher jobContainerLauncher(com.github.dockerjava.api.DockerClient dockerClient) {
-        return new DockerJobContainerLauncher(dockerClient, new RunnerEventParser());
+    JobContainerLauncher jobContainerLauncher(com.github.dockerjava.api.DockerClient dockerClient,
+                                              RegistryCredentials registries) {
+        return new DockerJobContainerLauncher(dockerClient, new RunnerEventParser(), registries);
     }
 
     @Bean
