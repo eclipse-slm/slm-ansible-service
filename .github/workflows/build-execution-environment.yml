@@ -10,6 +10,10 @@
 #         contents: read
 #         packages: write
 #
+# The image is pushed to ghcr.io/eclipse-slm/<image>. A repository of another organization sets `registry-namespace`
+# (e.g. slm-e, image: slm-cc-base/ansible-ee -> ghcr.io/slm-e/slm-cc-base/ansible-ee); the packages are then private
+# to that organization unless made public there.
+#
 # Tags: push to a branch -> :<branch>, tag X.Y.Z -> :X.Y.Z (referenced by the capability definition),
 # pull request -> build only. A capability may use its own workflow instead.
 # With `molecule: true` (default) it also builds the test variant FROM the built image plus molecule and the molecule
@@ -25,9 +29,14 @@ on:
   workflow_call:
     inputs:
       image:
-        description: Image name below ghcr.io/eclipse-slm/, e.g. ansible-ee-docker
+        description: Image name below ghcr.io/<registry-namespace>/, e.g. ansible-ee-docker
         required: true
         type: string
+      registry-namespace:
+        description: Organization (lower case) whose ghcr.io namespace the image is pushed to
+        required: false
+        type: string
+        default: eclipse-slm
       context:
         description: Directory with the Dockerfile of the execution environment
         required: false
@@ -65,7 +74,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/eclipse-slm/${{ inputs.image }}
+          images: ghcr.io/${{ inputs.registry-namespace }}/${{ inputs.image }}
           tags: |
             type=ref,event=branch
             type=ref,event=pr
@@ -96,7 +105,7 @@ jobs:
         id: meta-molecule
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/eclipse-slm/${{ inputs.image }}
+          images: ghcr.io/${{ inputs.registry-namespace }}/${{ inputs.image }}
           flavor: |
             suffix=-molecule,onlatest=true
           tags: |
