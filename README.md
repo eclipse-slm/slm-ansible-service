@@ -31,7 +31,7 @@ mvn verify                       # build and test, builds the Docker image (need
 mvn verify -Ddocker.image.skip=true
 ```
 
-CI (`.github/workflows/build.yml`): `develop` publishes the snapshot to Maven Central and pushes the images, a
+CI (`.github/workflows/build.yml`): `main` (and `develop`, if it exists) publishes the snapshot to Maven Central and pushes the images, a
 `feature/*` or `fix/*` branch pushes images tagged with the branch name (`feature-xyz`), a release tag `X.Y.Z` on
 `main` releases. The reusable workflows `build-execution-environment.yml` and `molecule-container-test.yml` are used by
 the capability repositories, see [ee/README.md](ee/README.md).

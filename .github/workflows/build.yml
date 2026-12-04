@@ -59,6 +59,9 @@ jobs:
             SHOULD_SNAPSHOT_DEPLOY=true
           elif [[ "$GITHUB_REF_NAME" == "main" && "$HAS_RELEASE_TAG" == "true" ]]; then
             SHOULD_RELEASE_DEPLOY=true
+          elif [[ "$GITHUB_REF_NAME" == "main" ]]; then
+            # main is the default branch of this repository (there is no develop branch): every push is a snapshot
+            SHOULD_SNAPSHOT_DEPLOY=true
           else
             SHOULD_VERIFY=true
           fi
@@ -192,7 +195,7 @@ jobs:
           EXTRA_TAGS=""
           PUSH_BASE_VERSION=true
           if [[ "${{ needs.prepare.outputs.should_snapshot_deploy }}" == "true" ]]; then
-            EXTRA_TAGS="develop"
+            EXTRA_TAGS="${GITHUB_REF_NAME}"
           elif [[ "${{ needs.prepare.outputs.should_release_deploy }}" == "true" ]]; then
             EXTRA_TAGS="latest"
           elif [[ "${{ needs.prepare.outputs.should_branch_deploy }}" == "true" ]]; then
