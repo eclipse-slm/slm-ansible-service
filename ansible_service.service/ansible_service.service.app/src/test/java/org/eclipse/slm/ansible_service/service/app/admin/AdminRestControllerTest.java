@@ -110,6 +110,12 @@ class AdminRestControllerTest {
                 Arrays.stream(roles).map(SimpleGrantedAuthority::new).toList()));
     }
 
+    /** Like the filter of common.parent.service: the key header was valid, authority API_KEY, no JWT. */
+    private void authenticateWithApiKey() {
+        SecurityContextHolder.getContext().setAuthentication(new org.springframework.security.authentication
+                .UsernamePasswordAuthenticationToken("apiKeyUser", null, List.of(new SimpleGrantedAuthority("API_KEY"))));
+    }
+
     private static String pullBody(String image) {
         return "{\"image\":\"" + image + "\"}";
     }
@@ -444,6 +450,42 @@ class AdminRestControllerTest {
         mvc().perform(delete("/admin/registries").param("prefix", "ghcr.io/slm-e/")).andExpect(status().isNoContent());
         mvc().perform(delete("/admin/registries").param("prefix", "ghcr.io/slm-e/")).andExpect(status().isNotFound());
 
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    void anApiKeyManagesTheRegistries() throws Exception {
+        authenticateWithApiKey();
+
+        mvc().perform(put("/admin/registries").accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
+                        .content(registryBody("ghcr.io/slm-e/", "user", "token")))
+                .andExpect(status().isNoContent());
+        mvc().perform(get("/admin/registries").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].prefix").value("ghcr.io/slm-e/"));
+        mvc().perform(delete("/admin/registries").param("prefix", "ghcr.io/slm-e/")).andExpect(status().isNoContent());
+
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    void anApiKeyOpensNothingElseOfTheAdminApi() throws Exception {
+        authenticateWithApiKey();
+
+        mvc().perform(get("/admin/status").accept(MediaType.APPLICATION_JSON)).andExpect(status().isForbidden());
+        mvc().perform(get("/admin/images").accept(MediaType.APPLICATION_JSON)).andExpect(status().isForbidden());
+        mvc().perform(post("/admin/images/pull").accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
+                        .content(pullBody(DEFAULT_IMAGE)))
+                .andExpect(status().isForbidden());
+        assertThat(tasks).isEmpty();
+    }
+
+    @Test
+    void withoutAnyAuthenticationTheRegistriesAre403() throws Exception {
+        mvc().perform(get("/admin/registries").accept(MediaType.APPLICATION_JSON)).andExpect(status().isForbidden());
+        mvc().perform(put("/admin/registries").accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
+                        .content(registryBody("ghcr.io/slm-e/", "u", "p")))
+                .andExpect(status().isForbidden());
         assertThat(stored).isEmpty();
     }
 }

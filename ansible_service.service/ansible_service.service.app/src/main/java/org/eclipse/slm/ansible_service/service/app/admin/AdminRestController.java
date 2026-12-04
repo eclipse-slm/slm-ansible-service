@@ -181,6 +181,15 @@ public class AdminRestController implements AnsibleAdminRestApi {
         return Issuers.normalize(auth.getToken().getClaimAsString("iss"));
     }
 
+    /**
+     * The registries are global (not scoped to an issuer), so besides an admin with a JWT a caller with the API key
+     * of the service may manage them, e.g. the installer. The key opens no other admin endpoint.
+     */
+    private boolean mayManageRegistries() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        return adminIssuer() != null || this.accessGuard.isApiKey(authentication);
+    }
+
     private static ErrorResponseException problem(HttpStatus status, String detail) {
         return new ErrorResponseException(status, ProblemDetail.forStatusAndDetail(status, detail), null);
     }
@@ -191,7 +200,7 @@ public class AdminRestController implements AnsibleAdminRestApi {
 
     @Override
     public ResponseEntity<List<AnsibleRegistryDTO>> getRegistries() {
-        if (adminIssuer() == null) {
+        if (!mayManageRegistries()) {
             return forbidden();
         }
         return ResponseEntity.ok(this.registries.list().stream()
@@ -200,7 +209,7 @@ public class AdminRestController implements AnsibleAdminRestApi {
 
     @Override
     public ResponseEntity<Void> putRegistry(AnsibleRegistryRequest request) {
-        if (adminIssuer() == null) {
+        if (!mayManageRegistries()) {
             return forbidden();
         }
         if (request == null) {
@@ -219,7 +228,7 @@ public class AdminRestController implements AnsibleAdminRestApi {
 
     @Override
     public ResponseEntity<Void> deleteRegistry(String prefix) {
-        if (adminIssuer() == null) {
+        if (!mayManageRegistries()) {
             return forbidden();
         }
         if (!this.registries.delete(prefix)) {

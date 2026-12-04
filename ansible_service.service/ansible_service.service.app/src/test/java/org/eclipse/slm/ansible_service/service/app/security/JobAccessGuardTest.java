@@ -83,4 +83,29 @@ class JobAccessGuardTest {
         assertThat(guard.isAdmin(auth)).isFalse();
         assertThat(guard.canAccess(job(TENANT_A, "bob"), "alice", TENANT_A, auth)).isFalse();
     }
+
+    @Test
+    void apiKeyAuthorityIsRecognisedOnlyWhenAuthenticated() {
+        var authenticated = new TestingAuthenticationToken("apiKeyUser", null, "API_KEY");
+        var unauthenticated = new TestingAuthenticationToken("apiKeyUser", null, "API_KEY");
+        unauthenticated.setAuthenticated(false);
+
+        assertThat(guard.isApiKey(authenticated)).isTrue();
+        assertThat(guard.isApiKey(unauthenticated)).isFalse();
+    }
+
+    @Test
+    void otherAuthoritiesAreNoApiKey() {
+        assertThat(guard.isApiKey(null)).isFalse();
+        assertThat(guard.isApiKey(admin("root"))).isFalse();
+        assertThat(guard.isApiKey(new TestingAuthenticationToken("x", null, "ROLE_API_KEY", "api_key", "API_KEY_X"))).isFalse();
+    }
+
+    @Test
+    void anApiKeyIsNoAdminOfAnyIssuer() {
+        var apiKey = new TestingAuthenticationToken("apiKeyUser", null, "API_KEY");
+
+        assertThat(guard.isAdmin(apiKey)).isFalse();
+        assertThat(guard.canAccess(job(TENANT_A, "bob"), "apiKeyUser", TENANT_A, apiKey)).isFalse();
+    }
 }
