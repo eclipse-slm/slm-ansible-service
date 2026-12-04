@@ -37,7 +37,7 @@ build/
 .vscode/
 
 ### Mac OS ###
-.DS_Store.flattened-pom.xml
+.DS_Store
 /.idea
 .vscode
 
