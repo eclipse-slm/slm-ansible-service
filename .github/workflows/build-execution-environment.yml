@@ -10,9 +10,9 @@
 #         contents: read
 #         packages: write
 #
-# The image is pushed to ghcr.io/eclipse-slm/<image>. A repository of another organization sets `registry-namespace`
-# (e.g. slm-e, image: slm-cc-base/ansible-ee -> ghcr.io/slm-e/slm-cc-base/ansible-ee); the packages are then private
-# to that organization unless made public there.
+# The image name is given either as `image` (short form, pushed to ghcr.io/eclipse-slm/<image>) or as `image-name`
+# (full name without tag, e.g. ghcr.io/slm-e/slm-cc-base/ansible-ee); exactly one of them. The login uses the
+# GITHUB_TOKEN of the caller, so the full name must point to ghcr.io and to a package the caller may write.
 #
 # Tags: push to a branch -> :<branch>, tag X.Y.Z -> :X.Y.Z (referenced by the capability definition),
 # pull request -> build only. A capability may use its own workflow instead.
@@ -29,14 +29,15 @@ on:
   workflow_call:
     inputs:
       image:
-        description: Image name below ghcr.io/<registry-namespace>/, e.g. ansible-ee-docker
-        required: true
-        type: string
-      registry-namespace:
-        description: Organization (lower case) whose ghcr.io namespace the image is pushed to
+        description: Short form, image name below ghcr.io/eclipse-slm/, e.g. ansible-ee-docker (instead of image-name)
         required: false
         type: string
-        default: eclipse-slm
+        default: ''
+      image-name:
+        description: Full image name without tag, e.g. ghcr.io/slm-e/slm-cc-base/ansible-ee (instead of image)
+        required: false
+        type: string
+        default: ''
       context:
         description: Directory with the Dockerfile of the execution environment
         required: false
@@ -57,6 +58,18 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Image name
+        id: image
+        env:
+          IMAGE: ${{ inputs.image }}
+          IMAGE_NAME: ${{ inputs.image-name }}
+        run: |
+          if [ -n "$IMAGE" ] && [ -n "$IMAGE_NAME" ]; then echo "::error::Set only one of image and image-name"; exit 1; fi
+          if [ -n "$IMAGE_NAME" ]; then NAME="$IMAGE_NAME"
+          elif [ -n "$IMAGE" ]; then NAME="ghcr.io/eclipse-slm/$IMAGE"
+          else echo "::error::Set image or image-name"; exit 1; fi
+          echo "name=${NAME,,}" >> "$GITHUB_OUTPUT"
+
       # docker driver: the built image is available in the local Docker daemon for the FROM of the molecule variant
       - uses: docker/setup-buildx-action@v3
         with:
@@ -74,7 +87,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ inputs.registry-namespace }}/${{ inputs.image }}
+          images: ${{ steps.image.outputs.name }}
           tags: |
             type=ref,event=branch
             type=ref,event=pr
@@ -105,7 +118,7 @@ jobs:
         id: meta-molecule
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ inputs.registry-namespace }}/${{ inputs.image }}
+          images: ${{ steps.image.outputs.name }}
           flavor: |
             suffix=-molecule,onlatest=true
           tags: |
