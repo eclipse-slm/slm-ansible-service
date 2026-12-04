@@ -123,13 +123,16 @@ All endpoints need a user JWT (`Authorization: Bearer ...`).
 | `GET /admin/status` | Admin only (`403` otherwise), scoped to the caller's issuer: `jobCounts` per status, `failedLast24h`, `runningJobs`, `queuedJobs` (PENDING + PREPARING), the supported `playbookContract` and the non-secret `config` (default image, allowed image prefixes, parallelism, queue and resource limits) |
 | `GET /admin/images` | Admin only: the default image, every image used by jobs of the issuer in the last 30 days (newest first) and every image a pull was started for via the admin API since the last restart (alphabetically, without job usage; in memory, lost on restart) (`image`, `present` on the Docker engine, `lastUsedAt`, `usedByJobs`, `isDefault`, `pulling`, `lastPullError`). `503` if the Docker engine cannot be queried |
 | `POST /admin/images/pull` | Admin only. Body `{"image": "..."}`; the image must be allowed (`400` otherwise). Pulls in the background and answers `202` `{image, state: "PULLING"}`; `409` if this image is already being pulled. `pulling` and `lastPullError` (in memory, lost on restart) are shown by `GET /admin/images` |
+| `GET /admin/registries` | Admin only. The registries with stored credentials: `[{prefix, username}]`, never a password |
+| `PUT /admin/registries` | Admin only. Body `{prefix, username, password}`; stores or replaces the credentials of the prefix (`204`). `400` for an invalid prefix (needs host and a namespace ending with `/` or a repository, no scheme, tag or digest) or a blank user name or password. See [Private registries](#private-registries) |
+| `DELETE /admin/registries?prefix=...` | Admin only. Removes the credentials of the prefix (`204`, `404` if there are none); its images are no longer allowed |
 
 Request (`AnsibleJobCreateRequest`):
 
 | Field | Meaning |
 |---|---|
 | `action.repo`, `action.ref`, `action.playbook` | Playbook repository (https only), branch, tag or commit id, relative path of the playbook |
-| `action.image` | Execution environment image (must match `jobs.allowed-image-prefixes`); the default image is only a fallback |
+| `action.image` | Execution environment image (must match `jobs.allowed-image-prefixes` or a [registered registry](#private-registries)); the default image is only a fallback |
 | `action.connectionTypes` | Connection types of the target hosts (required if `targets` are set) |
 | `action.secretRefs[]` | Vault KV secrets (`name`, `engine`, `path`) exposed as `slm_secrets.refs.<name>` |
 | `action.repoCredentialRef` | Vault KV secret with `username` and `password` for a private repository |
@@ -232,7 +235,8 @@ normalised, single lines of multi-line secrets, JSON-escaped, URL-encoded). Valu
 **Container hardening.** Job containers run as `1000:0` with `no-new-privileges`, all capabilities dropped, at most 512
 processes, CPU and memory limits without swap, a 256 MB tmpfs on `/tmp`, in the dedicated network `slm-jobs`. They hold
 no platform credentials: Keycloak, Vault, Consul and RM tokens never enter the workspace. Docker is reached through a
-socket proxy that only allows containers and images. Images must match `jobs.allowed-image-prefixes`.
+socket proxy that only allows containers and images. Images must match `jobs.allowed-image-prefixes` or a registered
+registry. Registry passwords are stored in Vault only, are write-only in the API and never appear in a response or log.
 
 **Hygiene.** The prepared context lives only in memory; `secretVars` are removed from the stored request;
 exceptions are never logged or stored with their messages (Feign, Vault and Docker messages can contain tokens);
@@ -258,6 +262,7 @@ environment variables.
 | `ansible-service.jobs.default-memory-mb` / `max-memory-mb` | `1024` / `8192` | Memory limit of a container |
 | `ansible-service.jobs.default-image` | `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0` | Fallback if an action names no image; the base image has its own version (`ee/base/VERSION`), independent of the SLM version |
 | `ansible-service.jobs.allowed-image-prefixes` | `ghcr.io/eclipse-slm/` | Entry ending in `/`: namespace prefix; otherwise exact repository with optional `:tag` or `@digest` |
+| `ansible-service.registries.engine` | `registries` | Vault KV engine of the registry credentials (`registry-credentials/<key>`); the service policy needs read, write, delete and list on it |
 | `ansible-service.jobs.container-uid` / `container-gid` | `1000` / `0` | User of the job container |
 | `ansible-service.jobs.repo-cache-dir` | `/var/lib/ansible-service/repos` | Bare repository cache (volume) |
 | `ansible-service.jobs.max-resources` | `50` | Limit of `targets` |
@@ -342,6 +347,30 @@ The same workflow publishes a test variant `<image>:<tag>-molecule` (capability 
 repositories test their playbooks with molecule in it, in containers on GitHub Actions
 (`.github/workflows/molecule-container-test.yml`) and on VMs with Jenkins, see
 [ee/README.md, Molecule tests](ee/README.md#molecule-tests).
+
+### Private registries
+
+Images below `jobs.allowed-image-prefixes` are pulled anonymously. For an image of a private registry, an admin
+registers the credentials at runtime, so a capability can be created with an image of a new registry without changing
+the configuration or restarting the service:
+
+```
+PUT /admin/registries
+{"prefix": "ghcr.io/my-org/", "username": "ci-user", "password": "<token with read access to the packages>"}
+```
+
+* The prefix is a namespace ending with `/` or a repository, as in `allowed-image-prefixes`. It needs a host and at
+  least one path segment; a bare host would allow every image of the registry and is rejected.
+* A registered prefix **also allows** its images: for job creation, for the start of a job and for
+  `POST /admin/images/pull`. Removing the registry withdraws that again. Registering is therefore an admin decision with
+  the same weight as extending `allowed-image-prefixes`.
+* The longest matching prefix supplies the credentials of a pull, which sends them to the registry host of the image
+  (including a port). Images without a matching prefix are pulled anonymously.
+* Passwords live in the Vault engine `ansible-service.registries.engine`, written and read with the admin client of the
+  service. The API returns only prefix and user name. A broken entry in Vault is skipped with a warning; an unreachable
+  Vault fails the pull and the image check instead of being treated as "not allowed" or as "no credentials".
+* Pulls happen when a job needs an image that is missing locally and for `POST /admin/images/pull`. An image that is
+  already present is not pulled again, so a registry change does not affect running installations.
 
 ## Container and workspace layout
 
