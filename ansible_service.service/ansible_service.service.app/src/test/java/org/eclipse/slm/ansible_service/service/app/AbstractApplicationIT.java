@@ -44,7 +44,7 @@ import org.testcontainers.mariadb.MariaDBContainer;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK, properties = {
         "ansible-service.jobs.parallelism=2",
         "ansible-service.jobs.default-timeout-minutes=20",
-        "ansible-service.jobs.default-image=ghcr.io/eclipse-slm/ansible-ee-base:test",
+        "ansible-service.jobs.default-image=ghcr.io/eclipse-slm/slm-ansible-service/ee-base:test",
         "ansible-service.jobs.default-cpus=1.0",
         "ansible-service.jobs.default-memory-mb=1024",
         "ansible-service.jobs.container-uid=1000",

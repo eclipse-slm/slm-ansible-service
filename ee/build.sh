@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Builds (and optionally pushes) the base Execution Environment of the SLM ansible_service, `ansible-ee-base`, which is
+# Builds (and optionally pushes) the base Execution Environment of the SLM ansible_service, `ee-base`, which is
 # also the default image of jobs. The images of capabilities and profilers are built by their own repositories from
 # an `execution-environment/` directory (see README.md). CI-agnostic: only needs docker.
 #
 #   ./build.sh
 #
 # The base image has its own version, independent of the SLM version: base/VERSION. A published base version is
-# immutable: if <registry>/ansible-ee-base:<base version> already exists, it is not pushed again (a change of base/
+# immutable: if <registry>/ee-base:<base version> already exists, it is not pushed again (a change of base/
 # requires bumping base/VERSION). Moving tags (EXTRA_TAGS, BASE_EXTRA_TAGS) are always pushed.
 #
 #   ANSIBLE_EE_BASE_VERSION  tag of the base image (default: content of base/VERSION)
-#   ANSIBLE_EE_REGISTRY repository namespace (default: ghcr.io/eclipse-slm)
+#   ANSIBLE_EE_REGISTRY repository namespace (default: ghcr.io/eclipse-slm/slm-ansible-service)
 #   PUSH=true           push after the build (docker login to the registry first); otherwise a dry run that only
 #                       logs what would be pushed
 #   EXTRA_TAGS          space separated additional tags, e.g. "develop" or "latest"
@@ -19,9 +19,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-REGISTRY="${ANSIBLE_EE_REGISTRY:-ghcr.io/eclipse-slm}"
+REGISTRY="${ANSIBLE_EE_REGISTRY:-ghcr.io/eclipse-slm/slm-ansible-service}"
 BASE_VERSION="${ANSIBLE_EE_BASE_VERSION:-$(tr -d '[:space:]' < base/VERSION)}"
-BASE="${REGISTRY}/ansible-ee-base"
+BASE="${REGISTRY}/ee-base"
 PUSH="${PUSH:-false}"
 [ -n "$BASE_VERSION" ] || { echo "No base version (base/VERSION is empty)" >&2; exit 1; }
 
@@ -61,7 +61,7 @@ push_base() {
     remote_exists "${BASE}:${BASE_VERSION}" || rc=$?
     case "$rc" in
       0) echo "${BASE}:${BASE_VERSION} already exists and is immutable: not pushing it again." \
-              "If base/ changed, bump ansible_service/ee/base/VERSION." ;;
+              "If base/ changed, bump ee/base/VERSION." ;;
       1) push "${BASE}:${BASE_VERSION}" ;;
       *) if [ "$PUSH" = "true" ]; then
            echo "Refusing to push ${BASE}:${BASE_VERSION} without knowing whether it already exists" >&2; return 1

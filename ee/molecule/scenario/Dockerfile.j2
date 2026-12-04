@@ -1,6 +1,6 @@
 # Target image of a molecule container scenario (docker driver): the distribution image {{ item.image }} with systemd as
 # PID 1, python3 and sudo, nothing else (like a minimal server; the scenario's prepare.yml adds what the role expects).
-# Template from eclipse-slm/slm ansible_service/ee/molecule/scenario/, copy it next to molecule.yml.
+# Template from eclipse-slm/slm-ansible-service ee/molecule/scenario/, copy it next to molecule.yml.
 FROM {{ item.image }}
 ENV container=docker
 RUN set -e; \

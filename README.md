@@ -1,4 +1,4 @@
-# ansible_service
+# slm-ansible-service
 
 The `ansible_service` is the Configuration Manager of the Service Lifecycle Management (SLM). It replaces AWX: it runs
 Ansible playbooks (capability install and uninstall, cluster create, scale and delete, service deploy, update and
@@ -7,9 +7,34 @@ secrets) for the calling user, and reports results as REST resources, live logs 
 
 Related documents:
 
-* [Playbook author guide](../docs/docs/development/playbook-migration.md) (contract between the platform and a playbook)
+* [Playbook author guide](https://github.com/eclipse-slm/slm/blob/develop/docs/docs/development/playbook-migration.md) (contract between the platform and a playbook)
 * [Execution environment images](ee/README.md) (how images are built and selected)
-* [Architecture page of the user documentation](../docs/docs/getting-started/architecture.md)
+* [Architecture page of the user documentation](https://github.com/eclipse-slm/slm/blob/develop/docs/docs/getting-started/architecture.md)
+
+## Repository
+
+This repository was split from [eclipse-slm/slm](https://github.com/eclipse-slm/slm) (the history of `ansible_service/`
+is kept). It contains the Ansible service, its REST API and client, and the base execution environment image.
+
+| Artifact | Name |
+|---|---|
+| Maven modules | `org.eclipse.slm:ansible_service.api`, `ansible_service.service.client` (used by Resource Management and Service Management), `ansible_service.service.app` |
+| Service image | `ghcr.io/eclipse-slm/slm-ansible-service/ansible-service:<version>` |
+| Base execution environment | `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:<ee/base/VERSION>` |
+
+The version of the repository (`revision` in the root POM) is independent of the SLM version. The service builds
+against the SLM core modules `common.*` (property `slm.version`, snapshots from the Central snapshot repository) and
+the [vault-client](https://github.com/eclipse-slm/vault-client) library (`vault.client.version`).
+
+```bash
+mvn verify                       # build and test, builds the Docker image (needs a local Docker daemon)
+mvn verify -Ddocker.image.skip=true
+```
+
+CI (`.github/workflows/build.yml`): `develop` publishes the snapshot to Maven Central and pushes the images, a
+`feature/*` or `fix/*` branch pushes images tagged with the branch name (`feature-xyz`), a release tag `X.Y.Z` on
+`main` releases. The reusable workflows `build-execution-environment.yml` and `molecule-container-test.yml` are used by
+the capability repositories, see [ee/README.md](ee/README.md).
 
 ## Diagrams
 
@@ -30,7 +55,7 @@ app) and export again.
 ## Module layout
 
 ```
-ansible_service/
+slm-ansible-service/
   ansible_service.api/                      REST interface, DTOs and the event message (shared with the callers)
     AnsibleJobsRestApi, AnsibleJobsRestApiConfig (BASE_PATH /jobs, header name)
     model/   AnsibleJobCreateRequest, AnsibleActionDTO, AnsibleJobDTO, AnsibleJobStatus, AnsibleJobErrorCode, ...
@@ -119,7 +144,7 @@ Request (`AnsibleJobCreateRequest`):
 
 ## Contract for playbooks
 
-Full description: [Playbook author guide](../docs/docs/development/playbook-migration.md). Summary:
+Full description: [Playbook author guide](https://github.com/eclipse-slm/slm/blob/develop/docs/docs/development/playbook-migration.md). Summary:
 
 **Version.** The contract has a version `MAJOR.MINOR` (major: breaking, minor: additive), currently **1.0** (`PlaybookContract` in `ansible_service.api`, reported by `GET /admin/status` as `playbookContract`). Capabilities declare the version they were written for (`"playbookContract"` in `capability.json`); Resource Management accepts a capability with Ansible actions only if the major is equal and the minor not greater. Changing anything below requires a new contract version.
 
@@ -231,7 +256,7 @@ environment variables.
 | `ansible-service.jobs.default-timeout-minutes` / `max-timeout-minutes` | `20` / `240` | Timeout of a job |
 | `ansible-service.jobs.default-cpus` / `max-cpus` | `1.0` / `4.0` | CPU limit of a container |
 | `ansible-service.jobs.default-memory-mb` / `max-memory-mb` | `1024` / `8192` | Memory limit of a container |
-| `ansible-service.jobs.default-image` | `ghcr.io/eclipse-slm/ansible-ee-base:1.0.0` | Fallback if an action names no image; the base image has its own version (`ee/base/VERSION`), independent of the SLM version |
+| `ansible-service.jobs.default-image` | `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0` | Fallback if an action names no image; the base image has its own version (`ee/base/VERSION`), independent of the SLM version |
 | `ansible-service.jobs.allowed-image-prefixes` | `ghcr.io/eclipse-slm/` | Entry ending in `/`: namespace prefix; otherwise exact repository with optional `:tag` or `@digest` |
 | `ansible-service.jobs.container-uid` / `container-gid` | `1000` / `0` | User of the job container |
 | `ansible-service.jobs.repo-cache-dir` | `/var/lib/ansible-service/repos` | Bare repository cache (volume) |
@@ -310,7 +335,7 @@ nothing at start. A capability that needs more than `ansible.builtin` builds its
 `ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>` from an `execution-environment/` directory in its repository
 (reusable workflow `.github/workflows/build-execution-environment.yml` of this repository) and references it with
 `"image"` next to `"ref"` in its definition. Actions without image run in the default image, the base image
-`ansible-ee-base:1.0.0` (own version in `ee/base/VERSION`, independent of the SLM version; capability images build
+`ee-base:1.0.0` (own version in `ee/base/VERSION`, independent of the SLM version; capability images build
 `FROM` a fixed base version as well). Profilers bring their image the same way. See [ee/README.md](ee/README.md) for the base image, the build
 (`ee/build.sh`), how an action selects its image and how to add a capability image.
 The same workflow publishes a test variant `<image>:<tag>-molecule` (capability image plus molecule); capability

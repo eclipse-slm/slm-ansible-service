@@ -4,7 +4,7 @@
 # uninstall playbook and verify the removal). The platform comes from environment variables, the default list is in
 # .github/workflows/molecule-container-test.yml of eclipse-slm/slm, e.g.
 #   MOLECULE_IMAGE=debian:13 MOLECULE_PLATFORM_NAME=debian13 molecule test -s container
-# Run it in the test image of the capability (<image>:<tag>-molecule), see ansible_service/ee/README.md.
+# Run it in the test image of the capability (<image>:<tag>-molecule), see ee/README.md.
 dependency:
   name: galaxy
   enabled: false  # everything comes from the execution environment

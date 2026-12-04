@@ -15,7 +15,7 @@
     </parent>
 
     <properties>
-        <docker.image.name>slm/ansible-service</docker.image.name>
+        <docker.image.name>slm-ansible-service/ansible-service</docker.image.name>
         <docker.dockerfile.path>${project.basedir}/target/copied-sources/Dockerfile</docker.dockerfile.path>
     </properties>
 
@@ -24,7 +24,7 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.restclient</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.version}</version>
         </dependency>
         <!-- Spring !-->
         <dependency>
@@ -89,12 +89,12 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.parent.service</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.version}</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.parent.client</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.version}</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
@@ -104,7 +104,7 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.credentials</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.version}</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>

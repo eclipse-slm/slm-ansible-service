@@ -229,7 +229,7 @@ class AnsibleServicePropertiesTest {
 
     @Test
     void defaultImageIsTheVersionedBaseImageIndependentOfTheSlmVersion() throws IOException {
-        // The base image has its own version (ansible_service/ee/base/VERSION), not the SLM version
+        // The base image has its own version (ee/base/VERSION), not the SLM version
         var sources = new YamlPropertySourceLoader().load("application", new ClassPathResource("application.yml"));
         var defaultImage = sources.stream()
                 .map(source -> source.getProperty("ansible-service.jobs.default-image"))
@@ -237,7 +237,7 @@ class AnsibleServicePropertiesTest {
                 .map(Object::toString)
                 .findFirst();
 
-        assertThat(defaultImage).hasValue("ghcr.io/eclipse-slm/ansible-ee-base:1.0.0");
+        assertThat(defaultImage).hasValue("ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0");
     }
 
     @Test

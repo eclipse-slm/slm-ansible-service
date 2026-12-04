@@ -5,7 +5,7 @@ Container images the `ansible_service` runs its jobs in (`ansible-runner run /ru
 its image.
 
 ```
-ghcr.io/eclipse-slm/ansible-ee-base:<base version>     python 3.12, ansible-core 2.17, ansible-runner 2.4, ssh/git, user 1000:0
+ghcr.io/eclipse-slm/slm-ansible-service/ee-base:<base version>     python 3.12, ansible-core 2.17, ansible-runner 2.4, ssh/git, user 1000:0
 ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>            FROM base + the collections, roles, Python packages of one capability or profiler
 ```
 
@@ -27,7 +27,7 @@ The base image has its **own version**, independent of the SLM version: [`base/V
 versioning, starting with `1.0.0`). Capability images and the default image of jobs pin such a version, so a capability
 tag always runs on the same base.
 
-* **A published base version is immutable.** Before pushing `ansible-ee-base:<base version>`, `build.sh` checks
+* **A published base version is immutable.** Before pushing `ee-base:<base version>`, `build.sh` checks
   whether the tag already exists in the registry (`docker manifest inspect`). If it does, the version tag is not pushed
   again (log message: bump `base/VERSION`); the moving tags (`develop`, `latest`, branch tag) are pushed anyway. If the
   registry cannot be queried, a push aborts instead of risking an overwrite.
@@ -35,8 +35,8 @@ tag always runs on the same base.
   while that version is already published.
 * **Releasing a new base version:** change `base/` and bump `base/VERSION` in the same pull request (patch: package
   updates, minor: compatible additions, major: e.g. new Python or ansible-core major). After the merge to `develop`
-  the CI publishes `ansible-ee-base:<new version>`. Then move consumers deliberately: the default image
-  `ansible-service.jobs.default-image` (`application.yml`, `ghcr.io/eclipse-slm/ansible-ee-base:1.0.0`) and the
+  the CI publishes `ee-base:<new version>`. Then move consumers deliberately: the default image
+  `ansible-service.jobs.default-image` (`application.yml`, `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0`) and the
   `ARG BASE_IMAGE` of the capability Dockerfiles (new capability tag).
 
 ## Files
@@ -86,7 +86,7 @@ The build needs network access (PyPI). CI publishes the image (see above and `RE
   `ANSIBLE_EE_VERSION`, else its own version).
 * The image must match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.io/eclipse-slm/`).
 * Actions without `image` run in `ansible-service.jobs.default-image`
-  (`ghcr.io/eclipse-slm/ansible-ee-base:1.0.0`, overridable), the bare base image without collections or
+  (`ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0`, overridable), the bare base image without collections or
   roles. A capability whose playbooks only need `ansible.builtin` (e.g. CODESYS) needs no own image.
 * `ANSIBLE_EE_VERSION` in `stack/build/.env` equals `SLM_VERSION`; it only resolves `${slm.version}` in inline init
   entries and does not determine the base image version.
@@ -107,7 +107,7 @@ execution-environment/
 The `Dockerfile` pins the base version (not `develop` or `latest`):
 
 ```dockerfile
-ARG BASE_IMAGE=ghcr.io/eclipse-slm/ansible-ee-base:1.0.0
+ARG BASE_IMAGE=ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0
 FROM ${BASE_IMAGE}
 ```
 
@@ -117,7 +117,7 @@ It calls the reusable workflow of this repository
 ```yaml
 jobs:
   execution-environment:
-    uses: eclipse-slm/slm/.github/workflows/build-execution-environment.yml@develop
+    uses: eclipse-slm/slm-ansible-service/.github/workflows/build-execution-environment.yml@main
     with:
       image: ansible-ee-<name>
     permissions:
@@ -159,7 +159,7 @@ this repository:
 
 * Every Python package of the capability image is a constraint of the `pip install`: the test tools must not up- or
   downgrade a runtime package, otherwise the build fails. molecule and ansible-compat from 26.8 on exclude
-  ansible-core 2.17 (the version of `ansible-ee-base:1.0.0`), hence 26.6.0; update them with the next base version.
+  ansible-core 2.17 (the version of `ee-base:1.0.0`), hence 26.6.0; update them with the next base version.
 * The collections go to `/usr/share/ansible/molecule-collections`, which comes **after** the collections of the image
   in `ANSIBLE_COLLECTIONS_PATH`, so a version baked into the capability image wins. A playbook could still use
   `community.docker` / `ansible.posix` in a test although the runtime image lacks them; list every collection the
@@ -219,7 +219,7 @@ Inputs: `image` (e.g. `ansible-ee-cc-base`), `context` (default `execution-envir
 passed as `MOLECULE_PLATFORM_NAME` / `MOLECULE_IMAGE`).
 
 A capability without own execution environment (it runs in the default image of the ansible_service, e.g.
-`slm-dc-codesys`) sets `ee-image` instead of `image`, e.g. `ee-image: ghcr.io/eclipse-slm/ansible-ee-base:1.0.0`
+`slm-dc-codesys`) sets `ee-image` instead of `image`, e.g. `ee-image: ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0`
 (the value of `ansible-service.jobs.default-image`): job `image` then pulls that image and builds only the test variant
 FROM it.
 
@@ -258,7 +258,7 @@ available on the day of the release without depending on third-party test images
        - cron: '17 4 * * 1'  # weekly: detects breakage from updated distribution images
    jobs:
      molecule:
-       uses: eclipse-slm/slm/.github/workflows/molecule-container-test.yml@develop
+       uses: eclipse-slm/slm-ansible-service/.github/workflows/molecule-container-test.yml@main
        with:
          image: ansible-ee-<name>
        permissions:

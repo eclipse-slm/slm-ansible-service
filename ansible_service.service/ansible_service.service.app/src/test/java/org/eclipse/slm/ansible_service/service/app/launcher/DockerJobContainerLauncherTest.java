@@ -25,8 +25,8 @@ class DockerJobContainerLauncherTest {
     @ParameterizedTest
     @CsvSource({
             "ee, false",
-            "ghcr.io/eclipse-slm/ansible-ee-base, false",
-            "ghcr.io/eclipse-slm/ansible-ee-base:1.5.0, true",
+            "ghcr.io/eclipse-slm/slm-ansible-service/ee-base, false",
+            "ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.5.0, true",
             "host:5000/img, false",
             "host:5000/img:1, true",
             "img@" + DIGEST + ", true",
@@ -52,7 +52,7 @@ class DockerJobContainerLauncherTest {
                 .thenThrow(new DockerClientException("Could not read response (NoHttpResponseException)"))
                 .thenReturn(mock(InspectImageResponse.class));
 
-        launcher.ensureImage("ghcr.io/eclipse-slm/ansible-ee-base:1");
+        launcher.ensureImage("ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1");
 
         verify(inspect, times(3)).exec();
         verify(docker, never()).pullImageCmd(anyString());
@@ -63,7 +63,7 @@ class DockerJobContainerLauncherTest {
         when(docker.inspectImageCmd(anyString())).thenReturn(inspect);
         when(inspect.exec()).thenThrow(new DockerClientException("down"));
 
-        assertThatThrownBy(() -> launcher.ensureImage("ghcr.io/eclipse-slm/ansible-ee-base:1"))
+        assertThatThrownBy(() -> launcher.ensureImage("ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1"))
                 .isInstanceOf(DockerClientException.class);
         verify(inspect, times(DockerJobContainerLauncher.INSPECT_ATTEMPTS)).exec();
     }
@@ -73,7 +73,7 @@ class DockerJobContainerLauncherTest {
         when(docker.inspectImageCmd(anyString())).thenReturn(inspect);
         when(inspect.exec()).thenThrow(new NotFoundException("no such image"));
         // pulling is not stubbed: the mock returns null, so the launcher fails after the single inspect
-        assertThatThrownBy(() -> launcher.ensureImage("ghcr.io/eclipse-slm/ansible-ee-base:1"))
+        assertThatThrownBy(() -> launcher.ensureImage("ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1"))
                 .isInstanceOf(RuntimeException.class);
         verify(inspect, times(1)).exec();
     }
