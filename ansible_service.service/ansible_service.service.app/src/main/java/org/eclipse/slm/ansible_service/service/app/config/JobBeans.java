@@ -1,5 +1,7 @@
 package org.eclipse.slm.ansible_service.service.app.config;
 
+import org.eclipse.slm.ansible_service.service.app.context.SecretOutputs;
+import org.eclipse.slm.ansible_service.service.app.registry.ImagePolicy;
 import org.eclipse.slm.ansible_service.service.app.registry.RegistryCredentials;
 import org.eclipse.slm.ansible_service.service.app.context.JobContextResolver;
 import org.eclipse.slm.ansible_service.service.app.context.VaultSecretReaderFactory;
@@ -23,6 +25,7 @@ import org.springframework.core.task.TaskExecutor;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 
 @Configuration
@@ -38,11 +41,11 @@ public class JobBeans {
     JobRunner jobRunner(AnsibleJobRepository jobs, JobEventRepository events, JobLogChunkRepository logs,
                         OutboxEntryRepository outbox, JobContainerLauncher launcher, LogStreamHub hub,
                         AnsibleServiceProperties properties, PreparedContexts preparedContexts,
-                        TransactionOperations transactions) {
+                        TransactionOperations transactions, ImagePolicy imagePolicy) {
         return new JobRunner(jobs, events, logs, outbox,
                 new RepoFetcher(Path.of(properties.requireJobs().repoCacheDir())), launcher, hub, properties,
                 preparedContexts, new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder(properties.platform())),
-                transactions);
+                transactions, imagePolicy);
     }
 
     /** Resolves job contexts with the caller's identity: resource management and Vault are called with its token. */
@@ -52,10 +55,14 @@ public class JobBeans {
                           @Qualifier("ansibleResolveExecutor") ExecutorService resolveExecutor,
                           AnsibleServiceProperties properties,
                           TransactionOperations transactions, ExecutionTargetsClientFactory targetsClientFactory,
-                          VaultSecretReaderFactory vaultSecretReaderFactory, PreparedContexts preparedContexts) {
+                          VaultSecretReaderFactory vaultSecretReaderFactory, PreparedContexts preparedContexts,
+                          ImagePolicy imagePolicy) {
         return new JobService(jobs, outbox, runner, executor, resolveExecutor, properties, transactions,
                 new JobContextResolver(properties.requireSecurity().systemJobSecretEngines()),
                 identity -> request -> targetsClientFactory.create(identity.bearerToken()).resolve(request),
-                vaultSecretReaderFactory::create, preparedContexts);
+                vaultSecretReaderFactory::create, preparedContexts,
+                new SecretOutputs(properties.security() == null ? List.of()
+                        : properties.security().secretOutputPrefixes()),
+                imagePolicy);
     }
 }

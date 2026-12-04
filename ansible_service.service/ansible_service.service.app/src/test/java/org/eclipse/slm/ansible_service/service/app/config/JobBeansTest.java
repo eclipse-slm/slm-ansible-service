@@ -12,7 +12,7 @@ class JobBeansTest {
     void jobRunnerFailsFastWithoutJobsSection() {
         var properties = new AnsibleServiceProperties(null, null, null);
 
-        assertThatThrownBy(() -> new JobBeans().jobRunner(null, null, null, null, null, null, properties, null, null))
+        assertThatThrownBy(() -> new JobBeans().jobRunner(null, null, null, null, null, null, properties, null, null, null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("ansible-service.jobs must be configured");
     }
@@ -24,7 +24,7 @@ class JobBeansTest {
                         "/tmp/cache"),
                 null, null);
 
-        assertThatThrownBy(() -> new JobBeans().jobService(null, null, null, null, null, properties, null, null, null, null))
+        assertThatThrownBy(() -> new JobBeans().jobService(null, null, null, null, null, properties, null, null, null, null, null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("ansible-service.security must be configured");
     }

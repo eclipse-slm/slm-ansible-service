@@ -9,6 +9,7 @@ import org.eclipse.slm.ansible_service.service.app.context.ResolvedJobContext;
 import org.eclipse.slm.ansible_service.service.app.context.SecretOutputs;
 import org.eclipse.slm.ansible_service.service.app.context.VaultSecretReader;
 import org.eclipse.slm.ansible_service.service.app.persistence.*;
+import org.eclipse.slm.ansible_service.service.app.registry.ImagePolicy;
 import org.eclipse.slm.ansible_service.service.app.security.JobIdentity;
 import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargets;
 import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargetsRequest;
@@ -69,6 +70,7 @@ public class JobService {
     private final JobContextResolver contextResolver;
     private final Function<JobIdentity, Function<ExecutionTargetsRequest, ExecutionTargets>> targetsLookupFactory;
     private final Function<JobIdentity, VaultSecretReader> vaultFactory;
+    private final ImagePolicy imagePolicy;
     private final PreparedContexts preparedContexts;
     private final SecretOutputs secretOutputs;
 
@@ -99,6 +101,19 @@ public class JobService {
                       Function<JobIdentity, Function<ExecutionTargetsRequest, ExecutionTargets>> targetsLookupFactory,
                       Function<JobIdentity, VaultSecretReader> vaultFactory, PreparedContexts preparedContexts,
                       SecretOutputs secretOutputs) {
+        this(jobs, outbox, runner, executor, resolveExecutor, properties, transactions, contextResolver,
+                targetsLookupFactory, vaultFactory, preparedContexts, secretOutputs, ImagePolicy.staticOnly(properties));
+    }
+
+    /** @param imagePolicy which images a job may run: the configuration plus the registered registries */
+    public JobService(AnsibleJobRepository jobs, OutboxEntryRepository outbox, JobRunner runner, TaskExecutor executor,
+                      ExecutorService resolveExecutor, AnsibleServiceProperties properties,
+                      TransactionOperations transactions,
+                      JobContextResolver contextResolver,
+                      Function<JobIdentity, Function<ExecutionTargetsRequest, ExecutionTargets>> targetsLookupFactory,
+                      Function<JobIdentity, VaultSecretReader> vaultFactory, PreparedContexts preparedContexts,
+                      SecretOutputs secretOutputs, ImagePolicy imagePolicy) {
+        this.imagePolicy = imagePolicy;
         this.jobs = jobs;
         this.outbox = outbox;
         this.runner = runner;
@@ -338,7 +353,7 @@ public class JobService {
                 || playbook.indexOf('\0') >= 0 || playbook.startsWith("-")) {
             throw new IllegalArgumentException("action.playbook must be a relative path inside the repository");
         }
-        if (!isBlank(action.image()) && !limits.isImageAllowed(action.image())) {
+        if (!isBlank(action.image()) && !this.imagePolicy.isAllowed(action.image())) {
             throw new IllegalArgumentException("action.image is not allowed");
         }
         if (action.timeoutMinutes() != null

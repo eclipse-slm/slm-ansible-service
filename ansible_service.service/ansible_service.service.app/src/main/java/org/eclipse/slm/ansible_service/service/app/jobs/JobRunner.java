@@ -2,6 +2,7 @@ package org.eclipse.slm.ansible_service.service.app.jobs;
 
 import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.ansible_service.api.model.*;
+import org.eclipse.slm.ansible_service.service.app.registry.ImagePolicy;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.eclipse.slm.ansible_service.service.app.context.JobPreparationException;
 import org.eclipse.slm.ansible_service.service.app.context.SecretOutputs;
@@ -76,11 +77,22 @@ public class JobRunner {
     private final Set<UUID> cancelRequested = ConcurrentHashMap.newKeySet();
     private volatile Duration retryBackoff = Duration.ofMillis(200);
     private volatile boolean closing;
+    private final ImagePolicy imagePolicy;
 
     public JobRunner(AnsibleJobRepository jobs, JobEventRepository events, JobLogChunkRepository logs,
                      OutboxEntryRepository outbox, RepoFetcher repoFetcher, JobContainerLauncher launcher,
                      LogStreamHub hub, AnsibleServiceProperties properties, PreparedContexts preparedContexts,
                      PrivateDataDirBuilder dataDirBuilder, TransactionOperations transactions) {
+        this(jobs, events, logs, outbox, repoFetcher, launcher, hub, properties, preparedContexts, dataDirBuilder,
+                transactions, ImagePolicy.staticOnly(properties));
+    }
+
+    /** @param imagePolicy which images a job may run: the configuration plus the registered registries */
+    public JobRunner(AnsibleJobRepository jobs, JobEventRepository events, JobLogChunkRepository logs,
+                     OutboxEntryRepository outbox, RepoFetcher repoFetcher, JobContainerLauncher launcher,
+                     LogStreamHub hub, AnsibleServiceProperties properties, PreparedContexts preparedContexts,
+                     PrivateDataDirBuilder dataDirBuilder, TransactionOperations transactions, ImagePolicy imagePolicy) {
+        this.imagePolicy = imagePolicy;
         this.jobs = jobs;
         this.events = events;
         this.logs = logs;
@@ -624,7 +636,7 @@ public class JobRunner {
     }
 
     private void checkImageAllowed(String image) {
-        if (!this.properties.requireJobs().isImageAllowed(image)) {
+        if (!this.imagePolicy.isAllowed(image)) {
             throw new JobPreparationException(AnsibleJobErrorCode.IMAGE_NOT_ALLOWED, "Image '" + image + "' is not allowed");
         }
     }

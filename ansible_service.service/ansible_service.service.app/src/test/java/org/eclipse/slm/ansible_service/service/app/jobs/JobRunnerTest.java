@@ -220,6 +220,22 @@ class JobRunnerTest {
         assertThat(store.get(job2.getId()).getStatus()).isEqualTo(AnsibleJobStatus.CANCELED);
     }
 
+    @org.junit.jupiter.api.Test
+    void imageOfARegisteredRegistryIsNotRejected() {
+        var registries = mock(org.eclipse.slm.ansible_service.service.app.registry.RegistryCredentials.class);
+        when(registries.allows("ghcr.io/slm-e/ee:1")).thenReturn(true);
+        runner = new JobRunner(jobs, events, logs, outbox, repoFetcher, launcher, hub, props, prepared,
+                new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder()), tx,
+                new org.eclipse.slm.ansible_service.service.app.registry.ImagePolicy(props, registries));
+        runner.setRetryBackoff(Duration.ZERO);
+        var action = action("ghcr.io/slm-e/ee:1", false);
+        var job = pendingJob(action);
+
+        run(job.getId(), request(action, null));
+
+        assertThat(store.get(job.getId()).getErrorCode()).isNotEqualTo(AnsibleJobErrorCode.IMAGE_NOT_ALLOWED);
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"evil.io/ee:1", "default-ee.evil.io/x:1", "default-eevil/x"})
     void disallowedImageFailsBeforeStart(String image) {
