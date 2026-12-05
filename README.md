@@ -432,3 +432,7 @@ Admins find the page **Ansible Service** in the admin menu of the SLM UI (`/admi
 * **Event delivery** is at least once; the callers' registries are in memory, so events of operations started before a
   restart of the caller are ignored.
 * **Retention** of jobs, events and logs is not implemented (see Operations).
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).
