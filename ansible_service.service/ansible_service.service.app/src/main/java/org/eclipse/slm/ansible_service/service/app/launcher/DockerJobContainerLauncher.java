@@ -5,6 +5,7 @@ import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.command.PullImageResultCallback;
 import com.github.dockerjava.api.command.WaitContainerResultCallback;
 import com.github.dockerjava.api.exception.NotFoundException;
+import com.github.dockerjava.api.model.AuthConfig;
 import com.github.dockerjava.api.exception.NotModifiedException;
 import com.github.dockerjava.api.model.Capability;
 import com.github.dockerjava.api.model.Container;
@@ -15,6 +16,8 @@ import com.github.dockerjava.api.model.StreamType;
 import org.eclipse.slm.ansible_service.service.app.launcher.FollowingLogStream.ContainerStatus;
 import org.eclipse.slm.ansible_service.service.app.workspace.TarWriter;
 import org.eclipse.slm.ansible_service.service.app.workspace.WorkspaceBundle;
+import org.eclipse.slm.ansible_service.service.app.registry.RegistryCredential;
+import org.eclipse.slm.ansible_service.service.app.registry.RegistryCredentials;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -73,10 +76,17 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
 
     private final DockerClient docker;
     private final RunnerEventParser parser;
+    /** Registered registries whose credentials are sent when pulling; {@code null}: images are pulled anonymously. */
+    private final RegistryCredentials registries;
 
     public DockerJobContainerLauncher(DockerClient docker, RunnerEventParser parser) {
+        this(docker, parser, null);
+    }
+
+    public DockerJobContainerLauncher(DockerClient docker, RunnerEventParser parser, RegistryCredentials registries) {
         this.docker = docker;
         this.parser = parser;
+        this.registries = registries;
     }
 
     /**
@@ -104,11 +114,19 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
         }
     }
 
-    /** {@inheritDoc} A missing tag defaults to {@code :latest} (see {@link #ensureImage}). */
+    /**
+     * {@inheritDoc} A missing tag defaults to {@code :latest} (see {@link #ensureImage}). If the image lies under a
+     * registered registry the pull sends its credentials; a failing lookup fails the pull instead of pulling anonymously.
+     */
     @Override
     public void pullImage(String image) {
+        var credential = this.registries == null ? Optional.<RegistryCredential>empty() : this.registries.forImage(image);
         try {
             var pull = this.docker.pullImageCmd(image);
+            if (credential.isPresent()) {
+                pull = pull.withAuthConfig(new AuthConfig().withRegistryAddress(registryAddress(image))
+                        .withUsername(credential.get().username()).withPassword(credential.get().password()));
+            }
             if (!hasTagOrDigest(image)) {
                 pull = pull.withTag("latest");
             }
@@ -120,6 +138,11 @@ public class DockerJobContainerLauncher implements JobContainerLauncher {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while pulling " + image, ie);
         }
+    }
+
+    /** @return the registry host (with port) of an image whose prefix was registered, i.e. the part before the first "/" */
+    static String registryAddress(String image) {
+        return image.substring(0, image.indexOf('/'));
     }
 
     /** Attempts of the image inspection (see {@link #inspectImage}). */

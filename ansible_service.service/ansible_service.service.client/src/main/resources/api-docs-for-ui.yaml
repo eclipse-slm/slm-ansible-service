@@ -218,6 +218,56 @@ paths:
           description: A pull of this image is already running
         '503':
           description: Docker engine unavailable
+  /admin/registries:
+    get:
+      tags: [Admin]
+      summary: Registries with stored credentials, without the passwords (admin only)
+      operationId: getRegistries
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnsibleRegistryDTO'
+        '403':
+          description: Caller is not an admin
+    put:
+      tags: [Admin]
+      summary: Store the credentials of a registry prefix, replacing existing ones; the images below the prefix are pulled with them and allowed for jobs (admin only)
+      operationId: putRegistry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnsibleRegistryRequest'
+      responses:
+        '204':
+          description: Stored
+        '400':
+          description: Invalid prefix, user name or password
+        '403':
+          description: Caller is not an admin
+    delete:
+      tags: [Admin]
+      summary: Remove the credentials of a registry prefix; its images are no longer allowed (admin only)
+      operationId: deleteRegistry
+      parameters:
+        - name: prefix
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Removed
+        '403':
+          description: Caller is not an admin
+        '404':
+          description: No credentials stored for the prefix
 components:
   parameters:
     jobId:
@@ -436,6 +486,26 @@ components:
           type: string
         state:
           type: string
+    AnsibleRegistryDTO:
+      type: object
+      properties:
+        prefix:
+          type: string
+        username:
+          type: string
+    AnsibleRegistryRequest:
+      type: object
+      required: [prefix, username, password]
+      properties:
+        prefix:
+          type: string
+          description: Namespace ending with "/" (e.g. ghcr.io/my-org/) or repository, with host and at least one path segment, without scheme, tag or digest
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+          writeOnly: true
   securitySchemes:
     bearer_auth:
       type: http

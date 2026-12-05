@@ -21,6 +21,7 @@ class AdminApiDocsIT extends AbstractApplicationIT {
                 .andExpect(jsonPath("$.paths['/admin/status']").exists())
                 .andExpect(jsonPath("$.paths['/admin/images']").exists())
                 .andExpect(jsonPath("$.paths['/admin/images/pull']").exists())
+                .andExpect(jsonPath("$.paths['/admin/registries']").exists())
                 .andExpect(jsonPath("$.paths['/jobs'].get.parameters[?(@.name=='user')]").exists())
                 .andExpect(jsonPath("$.paths['/jobs'].get.parameters[?(@.name=='since')]").exists());
     }

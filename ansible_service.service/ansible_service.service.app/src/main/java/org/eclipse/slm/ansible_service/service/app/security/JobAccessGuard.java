@@ -9,6 +9,9 @@ import org.springframework.security.core.Authentication;
  */
 public class JobAccessGuard {
 
+    /** Authority set by the API key filter of {@code common.parent.service}. */
+    static final String API_KEY_AUTHORITY = "API_KEY";
+
     private final String adminAuthority;
 
     public JobAccessGuard(String adminRole) {
@@ -22,6 +25,16 @@ public class JobAccessGuard {
     public boolean isAdmin(Authentication authentication) {
         return authentication != null && authentication.getAuthorities().stream()
                 .anyMatch(a -> this.adminAuthority.equals(a.getAuthority()));
+    }
+
+    /**
+     * True if the request carries a valid API key: the filter of {@code common.parent.service} sets the authority
+     * {@code API_KEY} only if the {@code X-API-KEY} header matches {@code security.api-key-auth.value}. An API key is no
+     * admin of an issuer ({@link #isAdmin} stays false); it is accepted only where the endpoint says so.
+     */
+    public boolean isApiKey(Authentication authentication) {
+        return authentication != null && authentication.isAuthenticated() && authentication.getAuthorities().stream()
+                .anyMatch(a -> API_KEY_AUTHORITY.equals(a.getAuthority()));
     }
 
     public boolean canAccess(AnsibleJobEntity job, String subject, String issuer, Authentication authentication) {

@@ -7,6 +7,8 @@ import org.eclipse.slm.ansible_service.api.PlaybookContract;
 import org.eclipse.slm.ansible_service.api.model.AnsibleImageDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleImagePullRequest;
 import org.eclipse.slm.ansible_service.api.model.AnsibleImagePullResponse;
+import org.eclipse.slm.ansible_service.api.model.AnsibleRegistryDTO;
+import org.eclipse.slm.ansible_service.api.model.AnsibleRegistryRequest;
 import org.eclipse.slm.ansible_service.api.model.AnsibleJobStatus;
 import org.eclipse.slm.ansible_service.api.model.AnsibleServiceConfigDTO;
 import org.eclipse.slm.ansible_service.api.model.AnsibleServiceStatusDTO;
@@ -16,6 +18,9 @@ import org.eclipse.slm.ansible_service.service.app.persistence.AnsibleJobReposit
 import org.eclipse.slm.ansible_service.service.app.persistence.ImageUsage;
 import org.eclipse.slm.ansible_service.service.app.persistence.StatusCount;
 import org.eclipse.slm.ansible_service.service.app.security.Issuers;
+import org.eclipse.slm.ansible_service.service.app.registry.ImagePolicy;
+import org.eclipse.slm.ansible_service.service.app.registry.RegistryCredential;
+import org.eclipse.slm.ansible_service.service.app.registry.RegistryCredentialStore;
 import org.eclipse.slm.ansible_service.service.app.security.JobAccessGuard;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,22 +67,29 @@ public class AdminRestController implements AnsibleAdminRestApi {
     private final JobAccessGuard accessGuard;
     private final ImagePuller puller;
     private final Clock clock;
+    private final ImagePolicy imagePolicy;
+    private final RegistryCredentialStore registries;
 
     @Autowired
     public AdminRestController(AnsibleJobRepository jobs, JobContainerLauncher launcher,
                                AnsibleServiceProperties properties, JobAccessGuard accessGuard,
-                               @Qualifier("ansibleResumeExecutor") TaskExecutor executor) {
-        this(jobs, launcher, properties, accessGuard, new ImagePuller(launcher, executor), Clock.systemUTC());
+                               @Qualifier("ansibleResumeExecutor") TaskExecutor executor, ImagePolicy imagePolicy,
+                               RegistryCredentialStore registries) {
+        this(jobs, launcher, properties, accessGuard, new ImagePuller(launcher, executor), Clock.systemUTC(), imagePolicy,
+                registries);
     }
 
     AdminRestController(AnsibleJobRepository jobs, JobContainerLauncher launcher, AnsibleServiceProperties properties,
-                        JobAccessGuard accessGuard, ImagePuller puller, Clock clock) {
+                        JobAccessGuard accessGuard, ImagePuller puller, Clock clock, ImagePolicy imagePolicy,
+                        RegistryCredentialStore registries) {
         this.jobs = jobs;
         this.launcher = launcher;
         this.properties = properties;
         this.accessGuard = accessGuard;
         this.puller = puller;
         this.clock = clock;
+        this.imagePolicy = imagePolicy;
+        this.registries = registries;
     }
 
     @Override
@@ -138,7 +150,7 @@ public class AdminRestController implements AnsibleAdminRestApi {
             return forbidden();
         }
         var image = request == null ? null : request.image();
-        if (!this.properties.requireJobs().isImageAllowed(image)) {
+        if (!this.imagePolicy.isAllowed(image)) {
             throw problem(HttpStatus.BAD_REQUEST, "Image is not allowed");
         }
         try {
@@ -169,11 +181,59 @@ public class AdminRestController implements AnsibleAdminRestApi {
         return Issuers.normalize(auth.getToken().getClaimAsString("iss"));
     }
 
+    /**
+     * The registries are global (not scoped to an issuer), so besides an admin with a JWT a caller with the API key
+     * of the service may manage them, e.g. the installer. The key opens no other admin endpoint.
+     */
+    private boolean mayManageRegistries() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        return adminIssuer() != null || this.accessGuard.isApiKey(authentication);
+    }
+
     private static ErrorResponseException problem(HttpStatus status, String detail) {
         return new ErrorResponseException(status, ProblemDetail.forStatusAndDetail(status, detail), null);
     }
 
     private static <T> ResponseEntity<T> forbidden() {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+    }
+
+    @Override
+    public ResponseEntity<List<AnsibleRegistryDTO>> getRegistries() {
+        if (!mayManageRegistries()) {
+            return forbidden();
+        }
+        return ResponseEntity.ok(this.registries.list().stream()
+                .map(c -> new AnsibleRegistryDTO(c.prefix(), c.username())).toList());
+    }
+
+    @Override
+    public ResponseEntity<Void> putRegistry(AnsibleRegistryRequest request) {
+        if (!mayManageRegistries()) {
+            return forbidden();
+        }
+        if (request == null) {
+            throw problem(HttpStatus.BAD_REQUEST, "Registry is missing");
+        }
+        RegistryCredential credential;
+        try {
+            credential = new RegistryCredential(request.prefix(), request.username(), request.password());
+        } catch (IllegalArgumentException e) {
+            // the message names the invalid field, never a value
+            throw problem(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        this.registries.put(credential);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<Void> deleteRegistry(String prefix) {
+        if (!mayManageRegistries()) {
+            return forbidden();
+        }
+        if (!this.registries.delete(prefix)) {
+            throw problem(HttpStatus.NOT_FOUND, "Registry not found");
+        }
+        return ResponseEntity.noContent().build();
     }
 }

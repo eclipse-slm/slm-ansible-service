@@ -84,7 +84,9 @@ The build needs network access (PyPI). CI publishes the image (see above and `RE
   same holds for `profiler.json` of a profiler repository with the placeholder `${profiler.version}`. The
   initializer still replaces `${slm.version}` in inline entries of its init files (with `ansible-ee.version` /
   `ANSIBLE_EE_VERSION`, else its own version).
-* The image must match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.io/eclipse-slm/`).
+* The image must match `ansible-service.jobs.allowed-image-prefixes` (default `ghcr.io/eclipse-slm/`) or a registry registered with
+  `PUT /admin/registries`; that is also how an image of a private registry gets its pull credentials (see the
+  [README](../README.md#private-registries)).
 * Actions without `image` run in `ansible-service.jobs.default-image`
   (`ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0`, overridable), the bare base image without collections or
   roles. A capability whose playbooks only need `ansible.builtin` (e.g. CODESYS) needs no own image.

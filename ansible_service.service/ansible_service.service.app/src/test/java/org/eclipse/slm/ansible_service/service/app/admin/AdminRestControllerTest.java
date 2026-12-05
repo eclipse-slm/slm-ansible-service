@@ -8,6 +8,10 @@ import org.eclipse.slm.ansible_service.service.app.launcher.JobContainerLauncher
 import org.eclipse.slm.ansible_service.service.app.persistence.AnsibleJobRepository;
 import org.eclipse.slm.ansible_service.service.app.persistence.ImageUsage;
 import org.eclipse.slm.ansible_service.service.app.persistence.StatusCount;
+import org.eclipse.slm.ansible_service.service.app.registry.ImagePolicy;
+import org.eclipse.slm.ansible_service.service.app.registry.RegistryCredential;
+import org.eclipse.slm.ansible_service.service.app.registry.RegistryCredentialStore;
+import org.eclipse.slm.ansible_service.service.app.registry.RegistryCredentials;
 import org.eclipse.slm.ansible_service.service.app.security.JobAccessGuard;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,7 +41,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -57,12 +63,35 @@ class AdminRestControllerTest {
             new AnsibleServiceProperties.Jobs(2, 20, DEFAULT_IMAGE, List.of("ghcr.io/eclipse-slm/"), 1.0, 1024, 1000,
                     0, "/tmp/repos", 240, 4.0, 8192, 100),
             null, null);
+    /** In-memory registries, keeps the insertion order. */
+    List<RegistryCredential> stored = new ArrayList<>();
+    RegistryCredentialStore store = new RegistryCredentialStore() {
+        @Override
+        public List<RegistryCredential> list() {
+            return List.copyOf(stored);
+        }
+
+        @Override
+        public void put(RegistryCredential credential) {
+            stored.removeIf(e -> e.prefix().equals(credential.prefix()));
+            stored.add(credential);
+        }
+
+        @Override
+        public boolean delete(String prefix) {
+            return stored.removeIf(e -> e.prefix().equals(prefix));
+        }
+    };
     AdminRestController controller;
 
     @BeforeEach
     void setUp() {
-        controller = new AdminRestController(jobs, launcher, properties, new JobAccessGuard("slm-admin"),
-                new ImagePuller(launcher, executor), Clock.fixed(NOW, ZoneOffset.UTC));
+        controller = controller(new ImagePuller(launcher, executor));
+    }
+
+    private AdminRestController controller(ImagePuller puller) {
+        return new AdminRestController(jobs, launcher, properties, new JobAccessGuard("slm-admin"), puller,
+                Clock.fixed(NOW, ZoneOffset.UTC), new ImagePolicy(properties, new RegistryCredentials(store)), store);
     }
 
     @AfterEach
@@ -79,6 +108,12 @@ class AdminRestControllerTest {
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,
                 Arrays.stream(roles).map(SimpleGrantedAuthority::new).toList()));
+    }
+
+    /** Like the filter of common.parent.service: the key header was valid, authority API_KEY, no JWT. */
+    private void authenticateWithApiKey() {
+        SecurityContextHolder.getContext().setAuthentication(new org.springframework.security.authentication
+                .UsernamePasswordAuthenticationToken("apiKeyUser", null, List.of(new SimpleGrantedAuthority("API_KEY"))));
     }
 
     private static String pullBody(String image) {
@@ -316,14 +351,141 @@ class AdminRestControllerTest {
     @Test
     void rejectedExecutorIs503AndReleasesTheImage() throws Exception {
         authenticate("ROLE_slm-admin");
-        var rejecting = new AdminRestController(jobs, launcher, properties, new JobAccessGuard("slm-admin"),
-                new ImagePuller(launcher, r -> { throw new org.springframework.core.task.TaskRejectedException("full"); }),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+        var rejecting = controller(
+                new ImagePuller(launcher, r -> { throw new org.springframework.core.task.TaskRejectedException("full"); }));
 
         for (int i = 0; i < 2; i++) {
             MockMvcBuilders.standaloneSetup(rejecting).setControllerAdvice(new JobRestExceptionHandler()).build()
                     .perform(post("/admin/images/pull").accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON).content(pullBody(DEFAULT_IMAGE)))
                     .andExpect(status().isServiceUnavailable());
         }
+    }
+
+    // --- registries ---
+
+    private static String registryBody(String prefix, String username, String password) {
+        return "{\"prefix\":\"" + prefix + "\",\"username\":\"" + username + "\",\"password\":\"" + password + "\"}";
+    }
+
+    @Test
+    void imageOfARegisteredRegistryMayBePulled() throws Exception {
+        authenticate("ROLE_slm-admin");
+        var image = "ghcr.io/slm-e/slm-cc-base/ansible-ee:main";
+        mvc().perform(post("/admin/images/pull").accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
+                        .content(pullBody(image)))
+                .andExpect(status().isBadRequest());
+        store.put(new RegistryCredential("ghcr.io/slm-e/", "u", "p"));
+
+        mvc().perform(post("/admin/images/pull").accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
+                        .content(pullBody(image)))
+                .andExpect(status().isAccepted());
+    }
+
+    @Test
+    void registryEndpointsNeedTheAdminRole() throws Exception {
+        authenticate("ROLE_user");
+        store.put(new RegistryCredential("ghcr.io/slm-e/", "u", "p"));
+
+        mvc().perform(get("/admin/registries").accept(MediaType.APPLICATION_JSON)).andExpect(status().isForbidden());
+        mvc().perform(put("/admin/registries").accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
+                        .content(registryBody("ghcr.io/other/", "u", "p")))
+                .andExpect(status().isForbidden());
+        mvc().perform(delete("/admin/registries").param("prefix", "ghcr.io/slm-e/")).andExpect(status().isForbidden());
+
+        assertThat(stored).extracting(RegistryCredential::prefix).containsExactly("ghcr.io/slm-e/");
+    }
+
+    @Test
+    void registriesAreListedWithoutPasswords() throws Exception {
+        authenticate("ROLE_slm-admin");
+        store.put(new RegistryCredential("ghcr.io/slm-e/", "user1", "very-secret-token"));
+        store.put(new RegistryCredential("registry.local:5000/team/", "user2", "other-secret"));
+
+        var body = mvc().perform(get("/admin/registries").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].prefix").value("ghcr.io/slm-e/"))
+                .andExpect(jsonPath("$[0].username").value("user1"))
+                .andExpect(jsonPath("$[1].prefix").value("registry.local:5000/team/"))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).doesNotContain("very-secret-token").doesNotContain("other-secret").doesNotContain("password");
+    }
+
+    @Test
+    void putStoresTheCredentialAndReplacesAnExistingOne() throws Exception {
+        authenticate("ROLE_slm-admin");
+
+        mvc().perform(put("/admin/registries").accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
+                        .content(registryBody("ghcr.io/slm-e/", "user", "old")))
+                .andExpect(status().isNoContent());
+        mvc().perform(put("/admin/registries").accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
+                        .content(registryBody("ghcr.io/slm-e/", "user", "new")))
+                .andExpect(status().isNoContent());
+
+        assertThat(stored).containsExactly(new RegistryCredential("ghcr.io/slm-e/", "user", "new"));
+    }
+
+    @Test
+    void invalidRegistriesAre400WithoutEchoingThePassword() throws Exception {
+        authenticate("ROLE_slm-admin");
+        for (var body : new String[]{registryBody("ghcr.io", "u", "leaked-secret"),
+                registryBody("https://ghcr.io/slm-e/", "u", "leaked-secret"),
+                registryBody("ghcr.io/slm-e/", " ", "leaked-secret"),
+                registryBody("ghcr.io/slm-e/", "u", ""),
+                "{\"prefix\":\"ghcr.io/slm-e/\",\"username\":\"u\"}", "{}"}) {
+            var response = mvc().perform(put("/admin/registries").accept(MediaType.APPLICATION_JSON)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
+            assertThat(response).as(body).doesNotContain("leaked-secret");
+        }
+
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    void deleteRemovesTheRegistryOr404() throws Exception {
+        authenticate("ROLE_slm-admin");
+        store.put(new RegistryCredential("ghcr.io/slm-e/", "u", "p"));
+
+        mvc().perform(delete("/admin/registries").param("prefix", "ghcr.io/slm-e/")).andExpect(status().isNoContent());
+        mvc().perform(delete("/admin/registries").param("prefix", "ghcr.io/slm-e/")).andExpect(status().isNotFound());
+
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    void anApiKeyManagesTheRegistries() throws Exception {
+        authenticateWithApiKey();
+
+        mvc().perform(put("/admin/registries").accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
+                        .content(registryBody("ghcr.io/slm-e/", "user", "token")))
+                .andExpect(status().isNoContent());
+        mvc().perform(get("/admin/registries").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].prefix").value("ghcr.io/slm-e/"));
+        mvc().perform(delete("/admin/registries").param("prefix", "ghcr.io/slm-e/")).andExpect(status().isNoContent());
+
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    void anApiKeyOpensNothingElseOfTheAdminApi() throws Exception {
+        authenticateWithApiKey();
+
+        mvc().perform(get("/admin/status").accept(MediaType.APPLICATION_JSON)).andExpect(status().isForbidden());
+        mvc().perform(get("/admin/images").accept(MediaType.APPLICATION_JSON)).andExpect(status().isForbidden());
+        mvc().perform(post("/admin/images/pull").accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
+                        .content(pullBody(DEFAULT_IMAGE)))
+                .andExpect(status().isForbidden());
+        assertThat(tasks).isEmpty();
+    }
+
+    @Test
+    void withoutAnyAuthenticationTheRegistriesAre403() throws Exception {
+        mvc().perform(get("/admin/registries").accept(MediaType.APPLICATION_JSON)).andExpect(status().isForbidden());
+        mvc().perform(put("/admin/registries").accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
+                        .content(registryBody("ghcr.io/slm-e/", "u", "p")))
+                .andExpect(status().isForbidden());
+        assertThat(stored).isEmpty();
     }
 }

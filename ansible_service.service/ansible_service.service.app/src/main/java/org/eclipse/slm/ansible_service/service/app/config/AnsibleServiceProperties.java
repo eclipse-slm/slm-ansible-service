@@ -1,6 +1,7 @@
 package org.eclipse.slm.ansible_service.service.app.config;
 
 import org.eclipse.slm.ansible_service.service.app.security.Issuers;
+import org.eclipse.slm.ansible_service.service.app.registry.ImagePrefixes;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -179,18 +180,14 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
          * {@code :tag} or {@code @digest}) or an image below a namespace entry ending with "/".
          */
         public boolean isImageAllowed(String image) {
-            if (image == null || image.isBlank() || image.chars().anyMatch(c -> c <= ' ' || c == 0x7f)) {
+            if (!ImagePrefixes.isValidReference(image)) {
                 return false;
             }
             if (image.equals(this.defaultImage)) {
                 return true;
             }
             for (var entry : this.allowedImagePrefixes) {
-                if (entry.endsWith("/")) {
-                    if (image.length() > entry.length() && image.startsWith(entry)) {
-                        return true;
-                    }
-                } else if (image.equals(entry) || image.startsWith(entry + ":") || image.startsWith(entry + "@")) {
+                if (ImagePrefixes.matches(entry, image)) {
                     return true;
                 }
             }

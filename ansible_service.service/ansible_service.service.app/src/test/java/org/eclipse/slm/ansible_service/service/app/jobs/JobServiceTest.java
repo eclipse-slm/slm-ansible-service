@@ -259,6 +259,21 @@ class JobServiceTest {
         assertRejected(request(action("install.yml", image, null, null)));
     }
 
+    @Test
+    void imagesOfARegisteredRegistryAreAccepted() {
+        var registries = mock(org.eclipse.slm.ansible_service.service.app.registry.RegistryCredentials.class);
+        when(registries.allows("ghcr.io/slm-e/slm-cc-base/ansible-ee:main")).thenReturn(true);
+        var withRegistries = new JobService(jobs, outbox, runner, executor, resolveExecutor, props, tx, resolver,
+                identity -> req -> targetsLookup.apply(req), identity -> vault, preparedContexts,
+                new SecretOutputs(List.of()),
+                new org.eclipse.slm.ansible_service.service.app.registry.ImagePolicy(props, registries));
+
+        var job = withRegistries.create(request(action("install.yml", "ghcr.io/slm-e/slm-cc-base/ansible-ee:main", null, null)),
+                identity);
+
+        assertThat(job.getImage()).isEqualTo("ghcr.io/slm-e/slm-cc-base/ansible-ee:main");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"ghcr.io/eclipse-slm/ee:1", "default-ee:2", "default-ee@sha256:abc"})
     void allowedImagesAreAccepted(String image) {
