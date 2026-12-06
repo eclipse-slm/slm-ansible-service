@@ -15,6 +15,10 @@ on:
       - main
       - develop
   workflow_dispatch:
+  schedule:
+    # weekly rebuild (Sunday 22:00 Berlin time): picks up updated base images and dependencies
+    - cron: '0 22 * * 0'
+      timezone: Europe/Berlin
 jobs:
   prepare:
     runs-on: ubuntu-24.04
@@ -57,6 +61,9 @@ jobs:
             fi
           elif [[ "$GITHUB_REF_NAME" == "develop" ]]; then
             SHOULD_SNAPSHOT_DEPLOY=true
+          elif [[ "$GITHUB_EVENT_NAME" == "schedule" && "$HAS_RELEASE_TAG" == "true" ]]; then
+            # the weekly rebuild never redeploys a release: a tagged commit is only built and tested
+            SHOULD_VERIFY=true
           elif [[ "$GITHUB_REF_NAME" == "main" && "$HAS_RELEASE_TAG" == "true" ]]; then
             SHOULD_RELEASE_DEPLOY=true
           elif [[ "$GITHUB_REF_NAME" == "main" ]]; then
