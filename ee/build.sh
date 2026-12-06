@@ -5,9 +5,11 @@
 #
 #   ./build.sh
 #
-# The base image has its own version, independent of the SLM version: base/VERSION. A published base version is
-# immutable: if <registry>/ee-base:<base version> already exists, it is not pushed again (a change of base/
-# requires bumping base/VERSION). Moving tags (EXTRA_TAGS, BASE_EXTRA_TAGS) are always pushed.
+# The base image has its own version, independent of the SLM version: base/VERSION, <ansible-core major.minor>-<n>,
+# e.g. 2.22-1 = ansible-core 2.22, first image of that line; n counts every other change of base/ (an ansible-core patch
+# release, Python, ansible-runner, tools). The build fails if the ansible-core of the image does not match the version.
+# A published base version is immutable: if <registry>/ee-base:<base version> already exists, it is not pushed again
+# (a change of base/ requires bumping base/VERSION). Moving tags (EXTRA_TAGS, BASE_EXTRA_TAGS) are always pushed.
 #
 #   ANSIBLE_EE_BASE_VERSION  tag of the base image (default: content of base/VERSION)
 #   ANSIBLE_EE_REGISTRY repository namespace (default: ghcr.io/eclipse-slm/slm-ansible-service)
@@ -73,4 +75,12 @@ push_base() {
 }
 
 build "$BASE" "$BASE_VERSION" "${EXTRA_TAGS:-} ${BASE_EXTRA_TAGS:-}" -f base/Dockerfile base
+
+# The version names the ansible-core line of the image (<major.minor>-<n>); a mismatch is a forgotten bump of base/VERSION
+ansible_core=$(docker run --rm "${BASE}:${BASE_VERSION}" python -c 'import ansible.release; print(ansible.release.__version__)')
+case "$BASE_VERSION" in
+  "${ansible_core%.*}-"[0-9]*) echo "${BASE}:${BASE_VERSION} contains ansible-core ${ansible_core}" ;;
+  *) echo "base/VERSION ${BASE_VERSION} does not match the ansible-core of the image (${ansible_core}):" \
+          "expected ${ansible_core%.*}-<n>" >&2; exit 1 ;;
+esac
 push_base
