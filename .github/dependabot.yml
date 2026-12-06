@@ -21,6 +21,12 @@ updates:
         update-types: ["minor", "patch"]
   - package-ecosystem: "pip"
     directory: "/ee/molecule"
+    # molecule / ansible-compat >= 26.8 exclude ansible-core 2.17 of ee-base 1.0.0 (see ee/molecule/requirements.txt):
+    # they are updated together with the base image, by hand
+    ignore:
+      - dependency-name: "molecule"
+      - dependency-name: "ansible-compat"
+      - dependency-name: "molecule-plugins"
     schedule:
       interval: "weekly"
       day: "saturday"
