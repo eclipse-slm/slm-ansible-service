@@ -119,7 +119,7 @@ jobs:
           docker run --rm "$TEST_IMAGE" sh -c 'molecule --version; ansible-galaxy collection list; ansible-galaxy role list'
           docker save "$TEST_IMAGE" | gzip -1 > "$RUNNER_TEMP/molecule-image.tar.gz"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: molecule-image-${{ inputs.scenario }}
           path: ${{ runner.temp }}/molecule-image.tar.gz
