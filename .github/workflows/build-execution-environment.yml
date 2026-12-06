@@ -21,7 +21,7 @@
 # suffix -molecule (:X.Y.Z-molecule, :<branch>-molecule; pull request -> build only). The container tests
 # (molecule-container-test.yml) build their own copy of it from the tested commit.
 # The Dockerfile of the capability pins the base image version, independent of the SLM version, e.g.
-#   ARG BASE_IMAGE=ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0
+#   ARG BASE_IMAGE=ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.22-1
 #   FROM ${BASE_IMAGE}
 name: Build execution environment
 

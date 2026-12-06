@@ -12,7 +12,7 @@
 #     molecule:
 #       uses: eclipse-slm/slm-ansible-service/.github/workflows/molecule-container-test.yml@main
 #       with:
-#         image: ansible-ee-cc-base   # or, without own execution environment: ee-image: ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0
+#         image: ansible-ee-cc-base   # or, without own execution environment: ee-image: ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.22-1
 #       permissions:
 #         contents: read
 #
@@ -41,7 +41,7 @@ on:
         description: >-
           Existing execution environment image to test in instead of building `context`, for a capability without own
           execution environment (it runs in the default image of the ansible_service), e.g.
-          ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0. `image` and `context` are then not used.
+          ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.22-1. `image` and `context` are then not used.
         required: false
         type: string
         default: ''
