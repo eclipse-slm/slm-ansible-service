@@ -95,7 +95,7 @@ The build needs network access (PyPI). CI publishes the image (see above and `RE
   `PUT /admin/registries`; that is also how an image of a private registry gets its pull credentials (see the
   [README](../README.md#private-registries)).
 * Actions without `image` run in `ansible-service.jobs.default-image`
-  (`ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0`, overridable), the bare base image without collections or
+  (`ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.22-1`, overridable), the bare base image without collections or
   roles. A capability whose playbooks only need `ansible.builtin` (e.g. CODESYS) needs no own image.
 * `ANSIBLE_EE_VERSION` in `stack/build/.env` equals `SLM_VERSION`; it only resolves `${slm.version}` in inline init
   entries and does not determine the base image version.
@@ -229,7 +229,7 @@ Inputs: `image` (e.g. `ansible-ee-cc-base`), `context` (default `execution-envir
 passed as `MOLECULE_PLATFORM_NAME` / `MOLECULE_IMAGE`).
 
 A capability without own execution environment (it runs in the default image of the ansible_service, e.g.
-`slm-dc-codesys`) sets `ee-image` instead of `image`, e.g. `ee-image: ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0`
+`slm-dc-codesys`) sets `ee-image` instead of `image`, e.g. `ee-image: ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.22-1`
 (the value of `ansible-service.jobs.default-image`): job `image` then pulls that image and builds only the test variant
 FROM it.
 

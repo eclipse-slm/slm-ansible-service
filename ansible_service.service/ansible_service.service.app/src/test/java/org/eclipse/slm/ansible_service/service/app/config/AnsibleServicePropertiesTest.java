@@ -237,7 +237,7 @@ class AnsibleServicePropertiesTest {
                 .map(Object::toString)
                 .findFirst();
 
-        assertThat(defaultImage).hasValue("ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0");
+        assertThat(defaultImage).hasValue("ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.22-1");
     }
 
     @Test

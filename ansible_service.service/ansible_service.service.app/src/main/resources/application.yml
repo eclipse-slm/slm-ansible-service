@@ -158,7 +158,7 @@ ansible-service:
     # Capabilities that need more select their own image ghcr.io/eclipse-slm/ansible-ee-<name>:<capability tag>,
     # built in their repositories (ee/README.md); jobs install nothing at start.
     # The base image has its own version (ee/base/VERSION), independent of the SLM version.
-    default-image: "ghcr.io/eclipse-slm/slm-ansible-service/ee-base:1.0.0"
+    default-image: "ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.22-1"
     default-cpus: 1.0
     default-memory-mb: 1024
     container-uid: 1000
