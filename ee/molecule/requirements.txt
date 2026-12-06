@@ -2,9 +2,9 @@
 # Pinned versions; they are installed with the packages of the execution environment as constraints, so they must not
 # change any package of the runtime image (e.g. ansible-core). molecule / ansible-compat >= 26.8 exclude
 # ansible-core 2.17, the version of ee-base:1.0.0; update together with the base image.
-molecule==26.6.0
-ansible-compat==26.6.0
-molecule-plugins[docker]==26.7.15
+molecule==26.12.0
+ansible-compat==26.11.1
+molecule-plugins[docker]==26.11.0
 # VM scenarios on Jenkins, OpenStack (create/destroy with the role ipa-big.molecule_openstack or molecule_openstack):
 # modules openstack.cloud.* and the `openstack` CLI (floating IPs, server delete)
 openstacksdk==4.26.0
