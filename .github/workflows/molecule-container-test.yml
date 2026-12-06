@@ -85,12 +85,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Check out the molecule image definition
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # repository and commit of this reusable workflow (not of the caller)
           repository: ${{ job.workflow_repository || 'eclipse-slm/slm-ansible-service' }}
@@ -138,7 +138,7 @@ jobs:
       matrix:
         platform: ${{ fromJSON(inputs.platforms) }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
