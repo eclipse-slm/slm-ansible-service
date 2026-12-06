@@ -14,11 +14,15 @@ USER root
 # Static docker client for the connection plugin community.docker.docker of the molecule docker driver (rsync for its
 # ansible.posix.synchronize is part of the base image)
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
-COPY requirements.txt requirements.yml /usr/share/slm/molecule/
+COPY requirements.txt requirements-core-2.17.txt requirements.yml /usr/share/slm/molecule/
 # Every package of the runtime image is a constraint: installing the test tools must not up- or downgrade any of them.
+# The molecule versions depend on the ansible-core of the image: 2.17 (ee-base 1.x) needs older ones.
 RUN set -e; \
     pip list --format=freeze > /tmp/ee-constraints.txt; \
-    pip install --no-cache-dir -c /tmp/ee-constraints.txt -r /usr/share/slm/molecule/requirements.txt; \
+    requirements=/usr/share/slm/molecule/requirements.txt; \
+    if grep -qE '^ansible-core==2\.17\.' /tmp/ee-constraints.txt; then requirements=/usr/share/slm/molecule/requirements-core-2.17.txt; fi; \
+    echo "Installing the test tools from $requirements"; \
+    pip install --no-cache-dir -c /tmp/ee-constraints.txt -r "$requirements"; \
     pip check; \
     ansible-galaxy collection install -r /usr/share/slm/molecule/requirements.yml -p /usr/share/ansible/molecule-collections; \
     chmod -R a+rX /usr/share/ansible /usr/share/slm; \

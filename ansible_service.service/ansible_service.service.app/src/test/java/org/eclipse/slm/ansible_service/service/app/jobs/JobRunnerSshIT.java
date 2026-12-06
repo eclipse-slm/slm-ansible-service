@@ -46,7 +46,7 @@ import static org.mockito.Mockito.when;
  */
 class JobRunnerSshIT {
 
-    static final String EE_IMAGE = "slm-ansible-service-test-ee:1";
+    static final String EE_IMAGE = "slm-ansible-service-test-ee:2";
     static final String SSH_IMAGE = "slm-ansible-service-test-ssh-target:1";
     static final String ISSUER = "https://kc/realms/slm";
     static final String SSH_USER = "slm";
@@ -259,7 +259,8 @@ class JobRunnerSshIT {
         assertThat(done.getCommitId()).hasSize(40);
         assertThat(done.getContainerId()).isNotBlank();
         // set_stats data rendered from a Jinja expression arrives as a string
-        assertThat(done.getArtifactData()).containsEntry("secret_len", String.valueOf(SECRET_TOKEN.length()));
+        // ansible-core >= 2.19 renders templates natively: "{{ x | length }}" is a number, no longer a string
+        assertThat(done.getArtifactData()).containsEntry("secret_len", SECRET_TOKEN.length());
         assertThat(done.getRecap()).containsKey("target");
         @SuppressWarnings("unchecked")
         var targetRecap = (Map<String, Object>) done.getRecap().get("target");
@@ -276,7 +277,8 @@ class JobRunnerSshIT {
         });
         assertThat(h.events).extracting(JobEventEntity::getCounter).isSorted();
         // the debug task printed both secrets: they arrive masked
-        assertThat(h.allLogs()).contains("token=" + SecretMasker.MASK + " password=" + SecretMasker.MASK);
+        // the secret ref is masked by the service; the connection password already by ansible-core (>= 2.22: $REDACTED$)
+        assertThat(h.allLogs()).contains("token=" + SecretMasker.MASK + " password=$REDACTED$");
         assertNoSecretsLeaked(h, done);
         assertThat(containersOf(done.getId())).isEmpty();
     }
