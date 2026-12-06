@@ -56,7 +56,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Image name
         id: image
@@ -104,7 +104,7 @@ jobs:
       # Dockerfile and pinned test tools of the molecule variant, from the commit of this reusable workflow
       - name: Check out the molecule image definition
         if: inputs.molecule
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # repository and commit of this reusable workflow (not of the caller)
           repository: ${{ job.workflow_repository || 'eclipse-slm/slm-ansible-service' }}
