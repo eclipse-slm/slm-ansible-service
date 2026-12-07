@@ -30,7 +30,7 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.messaging</artifactId>
-            <version>${slm.version}</version>
+            <version>${slm.common.version}</version>
         </dependency>
         <!-- Testing !-->
         <dependency>
