@@ -20,6 +20,16 @@
     </properties>
 
     <dependencies>
+        <!-- Consul service discovery and configuration (spring.cloud.consul in application.yml); declared here
+             because common.parent.service no longer passes them on -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-consul-discovery</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-consul-config</artifactId>
+        </dependency>
         <!-- REST client helpers, declared here as they used to come in transitively through the Consul client !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
