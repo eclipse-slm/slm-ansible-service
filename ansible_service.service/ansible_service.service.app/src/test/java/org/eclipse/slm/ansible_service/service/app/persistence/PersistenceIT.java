@@ -34,7 +34,7 @@ class PersistenceIT {
     private static final String TENANT_B = "https://kc.example/realms/tenant-b";
 
     @Container
-    static MariaDBContainer db = new MariaDBContainer("mariadb:11.4");
+    static MariaDBContainer db = new MariaDBContainer("mariadb:11.8");
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
