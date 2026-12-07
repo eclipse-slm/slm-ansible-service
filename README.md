@@ -23,7 +23,8 @@ is kept). It contains the Ansible service, its REST API and client, and the base
 | Base execution environment | `ghcr.io/eclipse-slm/slm-ansible-service/ee-base:<ee/base/VERSION>` |
 
 The version of the repository (`revision` in the root POM) is independent of the SLM version. The service builds
-against the SLM core modules `common.*` (property `slm.version`, snapshots from the Central snapshot repository) and
+against the [slm-common](https://github.com/eclipse-slm/slm-common) modules `common.*` (property `slm.common.version`,
+snapshots from the Central snapshot repository) and
 the [vault-client](https://github.com/eclipse-slm/vault-client) library (`vault.client.version`).
 
 ```bash

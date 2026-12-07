@@ -34,7 +34,7 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.restclient</artifactId>
-            <version>${slm.version}</version>
+            <version>${slm.common.version}</version>
         </dependency>
         <!-- Spring !-->
         <dependency>
@@ -99,12 +99,12 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.parent.service</artifactId>
-            <version>${slm.version}</version>
+            <version>${slm.common.version}</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.parent.client</artifactId>
-            <version>${slm.version}</version>
+            <version>${slm.common.version}</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
@@ -114,7 +114,7 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.credentials</artifactId>
-            <version>${slm.version}</version>
+            <version>${slm.common.version}</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>

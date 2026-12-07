@@ -59,8 +59,8 @@
 
     <properties>
         <revision>1.0.0-SNAPSHOT</revision>
-        <!-- Version of the SLM core modules (common.*) this service is built against !-->
-        <slm.version>1.5.0-SNAPSHOT</slm.version>
+        <!-- Version of the slm-common modules (common.*, https://github.com/eclipse-slm/slm-common) this service is built against !-->
+        <slm.common.version>1.0.0-SNAPSHOT</slm.common.version>
         <vault.client.version>1.0.0-SNAPSHOT</vault.client.version>
         <java.version>21</java.version>
         <resource.delimiter>^</resource.delimiter>
