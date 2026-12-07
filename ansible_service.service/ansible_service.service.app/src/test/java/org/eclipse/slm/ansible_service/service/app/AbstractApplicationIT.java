@@ -67,7 +67,7 @@ import org.testcontainers.mariadb.MariaDBContainer;
 @TestPropertySource(locations = "classpath:consul-offline.properties")
 abstract class AbstractApplicationIT {
 
-    static final MariaDBContainer DB = new MariaDBContainer("mariadb:11.4");
+    static final MariaDBContainer DB = new MariaDBContainer("mariadb:11.8");
 
     static {
         DB.start();

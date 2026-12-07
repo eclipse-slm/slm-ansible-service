@@ -31,7 +31,7 @@ class AnsibleJobRepositoryAdminIT {
     private static final Instant NOW = Instant.parse("2026-06-01T12:00:00Z");
 
     @Container
-    static MariaDBContainer db = new MariaDBContainer("mariadb:11.4");
+    static MariaDBContainer db = new MariaDBContainer("mariadb:11.8");
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
