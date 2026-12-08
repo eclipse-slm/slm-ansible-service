@@ -128,7 +128,7 @@ jobs:
   execution-environment:
     uses: eclipse-slm/slm-ansible-service/.github/workflows/build-execution-environment.yml@main
     with:
-      image: ansible-ee-<name>
+      image: ghcr.io/eclipse-slm/ansible-ee-<name>
     permissions:
       contents: read
       packages: write
@@ -136,7 +136,21 @@ jobs:
 
 A tag `X.Y.Z` of the capability pushes `ghcr.io/eclipse-slm/ansible-ee-<name>:X.Y.Z`, a branch push `:<branch>`, a
 pull request only builds. The capability definition references it with `"image": "ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>"`
-next to `"ref": "<tag>"`. A capability may use its own workflow instead, as long as the image follows the same
+next to `"ref": "<tag>"`.
+
+`image` is always the full name; its host is the registry. An image in another registry (e.g. a private GitLab
+registry) needs credentials with write access, passed as secrets:
+
+```yaml
+    with:
+      image: registry.example.org/group/project/ansible-ee
+    secrets:
+      registry-username: ${{ secrets.REGISTRY_USER }}
+      registry-password: ${{ secrets.REGISTRY_TOKEN }}
+```
+
+The Ansible Service then pulls it with the credentials of a registered registry (see "Private registries" in the
+README). A capability may use its own workflow instead, as long as the image follows the same
 conventions (user `1000:0`, working directory `/runner`, `ansible-runner` on the path) and matches the allowed prefixes.
 
 ## Molecule tests
@@ -224,7 +238,7 @@ The reusable workflow [`molecule-container-test.yml`](../../.github/workflows/mo
    `1000:0`) and the checked out repository; molecule's docker driver builds the platform image from the scenario's
    `Dockerfile.j2` and starts it as privileged container with systemd as PID 1 next to the test container.
 
-Inputs: `image` (e.g. `ansible-ee-cc-base`), `context` (default `execution-environment`), `ee-image` (see below),
+Inputs: `image` (full name as in the build workflow, e.g. `ghcr.io/eclipse-slm/ansible-ee-cc-base`; only built locally), `context` (default `execution-environment`), `ee-image` (see below),
 `scenario` (default `container`), `working-directory` (default `.`), `platforms` (JSON list of `{"name", "image"}`,
 passed as `MOLECULE_PLATFORM_NAME` / `MOLECULE_IMAGE`).
 
@@ -270,7 +284,7 @@ available on the day of the release without depending on third-party test images
      molecule:
        uses: eclipse-slm/slm-ansible-service/.github/workflows/molecule-container-test.yml@main
        with:
-         image: ansible-ee-<name>
+         image: ghcr.io/eclipse-slm/ansible-ee-<name>
        permissions:
          contents: read
    ```
