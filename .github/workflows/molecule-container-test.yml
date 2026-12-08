@@ -12,7 +12,7 @@
 #     molecule:
 #       uses: eclipse-slm/slm-ansible-service/.github/workflows/molecule-container-test.yml@main
 #       with:
-#         image: ansible-ee-cc-base   # or, without own execution environment: ee-image: ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.22-1
+#         image: ghcr.io/eclipse-slm/ansible-ee-cc-base   # or, without own execution environment: ee-image: ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.22-1
 #       permissions:
 #         contents: read
 #
@@ -32,8 +32,9 @@ on:
     inputs:
       image:
         description: >-
-          Image name of the execution environment below ghcr.io/eclipse-slm/, e.g. ansible-ee-cc-base; built from
-          `context`. Required unless `ee-image` is set.
+          Full image name of the execution environment, e.g. ghcr.io/eclipse-slm/ansible-ee-cc-base (as in
+          build-execution-environment.yml); built from `context`, never pulled or pushed, so any registry works.
+          Required unless `ee-image` is set.
         required: false
         type: string
         default: ''
@@ -76,7 +77,8 @@ on:
            {"name": "almalinux10", "image": "almalinux:10"}]
 
 env:
-  TEST_IMAGE: ${{ inputs.image != '' && format('ghcr.io/eclipse-slm/{0}:ci-molecule', inputs.image) || 'molecule-test:ci-molecule' }}
+  # local name of the test image (built in job image, passed to the test jobs as artifact, never pushed)
+  TEST_IMAGE: molecule-test:ci-molecule
 
 jobs:
   image:
@@ -109,7 +111,7 @@ jobs:
             # capability without own execution environment: test in the given (e.g. default) image
             docker pull "$EE_IMAGE"
           elif [ -n "$IMAGE" ]; then
-            EE_IMAGE="${TEST_IMAGE%-molecule}"
+            EE_IMAGE=molecule-test:ci
             docker build -t "$EE_IMAGE" "$CONTEXT"
           else
             echo "::error::set the input image (execution environment built from $CONTEXT) or ee-image (existing image)"

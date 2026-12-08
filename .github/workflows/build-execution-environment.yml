@@ -1,25 +1,27 @@
-# Reusable workflow: builds the execution environment image of a capability repository and pushes it to ghcr.io.
+# Reusable workflow: builds the execution environment image of a capability repository and pushes it to its registry.
 # Called from the capability repositories (.github/workflows/build-execution-environment.yml), e.g.
 #
 #   jobs:
 #     execution-environment:
 #       uses: eclipse-slm/slm-ansible-service/.github/workflows/build-execution-environment.yml@main
 #       with:
-#         image: ansible-ee-docker
+#         image: ghcr.io/eclipse-slm/ansible-ee-docker
 #       permissions:
 #         contents: read
 #         packages: write
 #
-# The image name is given either as `image` (short form, pushed to ghcr.io/eclipse-slm/<image>) or as `image-name`
-# (full name without tag, e.g. ghcr.io/slm-e/slm-cc-base/ansible-ee); exactly one of them. For ghcr.io the login uses
-# the GITHUB_TOKEN of the caller (a package the caller may write). For another registry (the host of image-name, e.g. a
-# private GitLab registry) the caller passes its credentials as the secrets registry-username / registry-password:
+# `image` is the full image name without tag; its registry is the host part. For ghcr.io the login uses the
+# GITHUB_TOKEN of the caller (a package the caller may write). For another registry (e.g. a private GitLab registry)
+# the caller passes credentials with write access as the secrets registry-username / registry-password:
 #
 #       with:
-#         image-name: registry.example.org/group/project/ansible-ee
+#         image: registry.example.org/group/project/ansible-ee
 #       secrets:
 #         registry-username: ${{ secrets.REGISTRY_USER }}
 #         registry-password: ${{ secrets.REGISTRY_TOKEN }}
+#
+# Deprecated, until all callers use the full name: a name without registry (e.g. ansible-ee-docker) means
+# ghcr.io/eclipse-slm/<name>, and `image-name` is an alias of `image`.
 #
 # Tags: push to a branch -> :<branch>, tag X.Y.Z -> :X.Y.Z (referenced by the capability definition),
 # pull request -> build only. A capability may use its own workflow instead.
@@ -36,12 +38,14 @@ on:
   workflow_call:
     inputs:
       image:
-        description: Short form, image name below ghcr.io/eclipse-slm/, e.g. ansible-ee-docker (instead of image-name)
+        description: >-
+          Full image name without tag, e.g. ghcr.io/eclipse-slm/ansible-ee-docker; the registry is its host part.
+          (Deprecated: a name without registry means ghcr.io/eclipse-slm/<name>.)
         required: false
         type: string
         default: ''
       image-name:
-        description: Full image name without tag, e.g. ghcr.io/slm-e/slm-cc-base/ansible-ee (instead of image)
+        description: Deprecated alias of image
         required: false
         type: string
         default: ''
@@ -57,10 +61,10 @@ on:
         default: true
     secrets:
       registry-username:
-        description: User of the registry of image-name, when it is not ghcr.io
+        description: User of the registry of image, when it is not ghcr.io
         required: false
       registry-password:
-        description: Password / token (write access) of the registry of image-name, when it is not ghcr.io
+        description: Password / token (write access) of the registry of image, when it is not ghcr.io
         required: false
 
 jobs:
@@ -78,10 +82,14 @@ jobs:
           IMAGE: ${{ inputs.image }}
           IMAGE_NAME: ${{ inputs.image-name }}
         run: |
-          if [ -n "$IMAGE" ] && [ -n "$IMAGE_NAME" ]; then echo "::error::Set only one of image and image-name"; exit 1; fi
-          if [ -n "$IMAGE_NAME" ]; then NAME="$IMAGE_NAME"
-          elif [ -n "$IMAGE" ]; then NAME="ghcr.io/eclipse-slm/$IMAGE"
-          else echo "::error::Set image or image-name"; exit 1; fi
+          if [ -n "$IMAGE" ] && [ -n "$IMAGE_NAME" ]; then echo "::error::Set only image (image-name is a deprecated alias)"; exit 1; fi
+          NAME="${IMAGE:-$IMAGE_NAME}"
+          if [ -z "$NAME" ]; then echo "::error::Set image (full image name, e.g. ghcr.io/eclipse-slm/ansible-ee-docker)"; exit 1; fi
+          if [ -n "$IMAGE_NAME" ]; then echo "::warning::image-name is deprecated, use image"; fi
+          if [[ "$NAME" != */* ]]; then
+            echo "::warning::image '$NAME' has no registry, which is deprecated: use the full name ghcr.io/eclipse-slm/$NAME"
+            NAME="ghcr.io/eclipse-slm/$NAME"
+          fi
           echo "name=${NAME,,}" >> "$GITHUB_OUTPUT"
           REGISTRY="${NAME%%/*}"
           echo "registry=${REGISTRY,,}" >> "$GITHUB_OUTPUT"
