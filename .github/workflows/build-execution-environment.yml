@@ -11,8 +11,15 @@
 #         packages: write
 #
 # The image name is given either as `image` (short form, pushed to ghcr.io/eclipse-slm/<image>) or as `image-name`
-# (full name without tag, e.g. ghcr.io/slm-e/slm-cc-base/ansible-ee); exactly one of them. The login uses the
-# GITHUB_TOKEN of the caller, so the full name must point to ghcr.io and to a package the caller may write.
+# (full name without tag, e.g. ghcr.io/slm-e/slm-cc-base/ansible-ee); exactly one of them. For ghcr.io the login uses
+# the GITHUB_TOKEN of the caller (a package the caller may write). For another registry (the host of image-name, e.g. a
+# private GitLab registry) the caller passes its credentials as the secrets registry-username / registry-password:
+#
+#       with:
+#         image-name: registry.example.org/group/project/ansible-ee
+#       secrets:
+#         registry-username: ${{ secrets.REGISTRY_USER }}
+#         registry-password: ${{ secrets.REGISTRY_TOKEN }}
 #
 # Tags: push to a branch -> :<branch>, tag X.Y.Z -> :X.Y.Z (referenced by the capability definition),
 # pull request -> build only. A capability may use its own workflow instead.
@@ -48,6 +55,13 @@ on:
         required: false
         type: boolean
         default: true
+    secrets:
+      registry-username:
+        description: User of the registry of image-name, when it is not ghcr.io
+        required: false
+      registry-password:
+        description: Password / token (write access) of the registry of image-name, when it is not ghcr.io
+        required: false
 
 jobs:
   build:
@@ -69,6 +83,8 @@ jobs:
           elif [ -n "$IMAGE" ]; then NAME="ghcr.io/eclipse-slm/$IMAGE"
           else echo "::error::Set image or image-name"; exit 1; fi
           echo "name=${NAME,,}" >> "$GITHUB_OUTPUT"
+          REGISTRY="${NAME%%/*}"
+          echo "registry=${REGISTRY,,}" >> "$GITHUB_OUTPUT"
 
       # docker driver: the built image is available in the local Docker daemon for the FROM of the molecule variant
       - uses: docker/setup-buildx-action@v4
@@ -76,12 +92,20 @@ jobs:
           driver: docker
 
       - name: Log in to ghcr.io
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.image.outputs.registry == 'ghcr.io'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to ${{ steps.image.outputs.registry }}
+        if: github.event_name != 'pull_request' && steps.image.outputs.registry != 'ghcr.io'
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ steps.image.outputs.registry }}
+          username: ${{ secrets.registry-username }}
+          password: ${{ secrets.registry-password }}
 
       - name: Image tags
         id: meta

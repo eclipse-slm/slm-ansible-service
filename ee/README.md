@@ -136,7 +136,21 @@ jobs:
 
 A tag `X.Y.Z` of the capability pushes `ghcr.io/eclipse-slm/ansible-ee-<name>:X.Y.Z`, a branch push `:<branch>`, a
 pull request only builds. The capability definition references it with `"image": "ghcr.io/eclipse-slm/ansible-ee-<name>:<tag>"`
-next to `"ref": "<tag>"`. A capability may use its own workflow instead, as long as the image follows the same
+next to `"ref": "<tag>"`.
+
+An image in another registry (e.g. a private GitLab registry) is given as `image-name` with the registry host; the
+caller passes credentials with write access as secrets:
+
+```yaml
+    with:
+      image-name: registry.example.org/group/project/ansible-ee
+    secrets:
+      registry-username: ${{ secrets.REGISTRY_USER }}
+      registry-password: ${{ secrets.REGISTRY_TOKEN }}
+```
+
+The Ansible Service then pulls it with the credentials of a registered registry (see "Private registries" in the
+README). A capability may use its own workflow instead, as long as the image follows the same
 conventions (user `1000:0`, working directory `/runner`, `ansible-runner` on the path) and matches the allowed prefixes.
 
 ## Molecule tests
