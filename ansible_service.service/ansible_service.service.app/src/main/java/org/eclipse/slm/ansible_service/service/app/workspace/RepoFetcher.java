@@ -4,6 +4,7 @@ import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.AbbreviatedObjectId;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.errors.MissingObjectException;
+import org.eclipse.jgit.errors.NoRemoteRepositoryException;
 import org.eclipse.jgit.lib.Config;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
@@ -14,6 +15,7 @@ import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.storage.file.FileBasedConfig;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
+import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.transport.RefSpec;
 import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
@@ -23,13 +25,19 @@ import org.eclipse.jgit.util.SystemReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.EOFException;
 import java.io.IOException;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.net.http.HttpTimeoutException;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HexFormat;
@@ -53,7 +61,8 @@ import java.util.stream.Collectors;
  * different cache entries). Every call fetches from the caller's URL with the caller's credentials
  * ({@code +refs/heads/*:refs/remotes/origin/*}, {@code +refs/tags/*:refs/tags/*}, deleted refs pruned);
  * no remote is stored in the cache repository. A failed fetch fails the call, cached objects are never
- * served without a successful fetch. A cache directory that cannot be opened is deleted and re-created. If the
+ * served without a successful fetch. A fetch that fails with a transient transport error (see {@link #isTransient})
+ * is repeated according to {@link Retry}; other errors (unknown repository, authentication) fail at once. A cache directory that cannot be opened is deleted and re-created. If the
  * first fetch into a newly created cache directory fails, the directory is deleted again.
  *
  * <h2>Git configuration</h2>
@@ -91,6 +100,8 @@ public class RepoFetcher {
 
     private static final Logger LOG = LoggerFactory.getLogger(RepoFetcher.class);
 
+    /** HTTP status of a JGit {@code TransportException} message ({@code <uri>: 503 Service Unavailable}). */
+    private static final Pattern TRANSIENT_HTTP_STATUS = Pattern.compile(": (?:429|5\\d\\d)(?: [^:]*)?$");
     private static final Pattern COMMIT_ID = Pattern.compile("^[0-9a-fA-F]{7,40}$");
     private static final int FETCH_TIMEOUT_SECONDS = 300;
     static final int MAX_REF_IN_MESSAGE = 200;
@@ -140,6 +151,59 @@ public class RepoFetcher {
         }
     }
 
+    /**
+     * Retry of the fetch on transient transport errors.
+     *
+     * @param maxAttempts    attempts in total, including the first one ({@code 1}: no retry)
+     * @param initialBackoff wait before the second attempt; doubled for every further attempt
+     * @param maxBackoff     upper bound of a single wait
+     */
+    public record Retry(int maxAttempts, Duration initialBackoff, Duration maxBackoff) {
+
+        public Retry {
+            if (maxAttempts < 1) {
+                throw new IllegalArgumentException("max-attempts must be >= 1");
+            }
+            if (initialBackoff == null || initialBackoff.isNegative()) {
+                throw new IllegalArgumentException("initial-backoff must be >= 0");
+            }
+            if (maxBackoff == null || maxBackoff.compareTo(initialBackoff) < 0) {
+                throw new IllegalArgumentException("max-backoff must be >= initial-backoff");
+            }
+        }
+
+        /** 3 attempts, waiting 10 s and 20 s in between. */
+        public static Retry defaults() {
+            return new Retry(3, Duration.ofSeconds(10), Duration.ofSeconds(30));
+        }
+
+        /** A single attempt. */
+        public static Retry none() {
+            return new Retry(1, Duration.ZERO, Duration.ZERO);
+        }
+
+        /** Wait after the failed attempt {@code attempt} (1-based): {@code initialBackoff * 2^(attempt-1)}, capped. */
+        Duration backoff(int attempt) {
+            var backoff = this.initialBackoff;
+            for (var i = 1; i < attempt && backoff.compareTo(this.maxBackoff) < 0; i++) {
+                backoff = backoff.multipliedBy(2);
+            }
+            return backoff.compareTo(this.maxBackoff) > 0 ? this.maxBackoff : backoff;
+        }
+    }
+
+    /** Fetches {@code url} into {@code repo}; replaced in tests to simulate transport errors. */
+    @FunctionalInterface
+    interface FetchCommand {
+        void fetch(Repository repo, String url, CredentialsProvider credentials) throws Exception;
+    }
+
+    /** Waits between attempts; replaced in tests. */
+    @FunctionalInterface
+    interface Sleeper {
+        void sleep(Duration duration) throws InterruptedException;
+    }
+
     public static class RepoFetchException extends RuntimeException {
         public RepoFetchException(String message, Throwable cause) {
             super(message, cause);
@@ -148,15 +212,41 @@ public class RepoFetcher {
 
     private final Path cacheDir;
     private final Options options;
+    private final Retry retry;
+    private final FetchCommand fetchCommand;
+    private final Sleeper sleeper;
     private final Map<String, Object> locks = new ConcurrentHashMap<>();
 
     public RepoFetcher(Path cacheDir) {
         this(cacheDir, Options.defaults());
     }
 
+    /** With {@link Retry#defaults()}. */
     public RepoFetcher(Path cacheDir, Options options) {
+        this(cacheDir, options, Retry.defaults());
+    }
+
+    public RepoFetcher(Path cacheDir, Options options, Retry retry) {
+        this(cacheDir, options, retry, RepoFetcher::jgitFetch, duration -> Thread.sleep(duration.toMillis()));
+    }
+
+    RepoFetcher(Path cacheDir, Options options, Retry retry, FetchCommand fetchCommand, Sleeper sleeper) {
         this.cacheDir = cacheDir;
         this.options = options;
+        this.retry = retry;
+        this.fetchCommand = fetchCommand;
+        this.sleeper = sleeper;
+    }
+
+    static void jgitFetch(Repository repo, String url, CredentialsProvider credentials) throws Exception {
+        new Git(repo).fetch()
+                .setRemote(url)
+                .setCredentialsProvider(credentials)
+                .setRefSpecs(new RefSpec("+refs/heads/*:refs/remotes/origin/*"),
+                        new RefSpec("+refs/tags/*:refs/tags/*"))
+                .setRemoveDeletedRefs(true)
+                .setTimeout(FETCH_TIMEOUT_SECONDS)
+                .call();
     }
 
     /**
@@ -249,14 +339,7 @@ public class RepoFetcher {
                 var credentials = username == null ? null : new UsernamePasswordCredentialsProvider(username,
                         password == null ? "" : password);
                 try {
-                    new Git(repo).fetch()
-                            .setRemote(url)
-                            .setCredentialsProvider(credentials)
-                            .setRefSpecs(new RefSpec("+refs/heads/*:refs/remotes/origin/*"),
-                                    new RefSpec("+refs/tags/*:refs/tags/*"))
-                            .setRemoveDeletedRefs(true)
-                            .setTimeout(FETCH_TIMEOUT_SECONDS)
-                            .call();
+                    fetchWithRetry(repo, url, credentials);
                 } catch (Exception e) {
                     if (opened.created()) {
                         // no leftover cache directory per failing URL; nobody else can use it, we hold the lock
@@ -279,6 +362,71 @@ public class RepoFetcher {
                 repo.close();
             }
         }
+    }
+
+    /**
+     * Runs the fetch, repeating it after a transient transport error until {@link Retry#maxAttempts()} is reached.
+     * The last error is thrown; an interrupt while waiting ends the retry with the last error (interrupt flag kept).
+     */
+    private void fetchWithRetry(Repository repo, String url, CredentialsProvider credentials) throws Exception {
+        for (var attempt = 1; ; attempt++) {
+            try {
+                this.fetchCommand.fetch(repo, url, credentials);
+                if (attempt > 1) {
+                    LOG.info("Fetching '{}' succeeded at attempt {}/{}", redact(url), attempt, this.retry.maxAttempts());
+                }
+                return;
+            } catch (Exception e) {
+                if (attempt >= this.retry.maxAttempts() || !isTransient(e)) {
+                    throw e;
+                }
+                var backoff = this.retry.backoff(attempt);
+                LOG.warn("Fetching '{}' failed (attempt {}/{}), retrying in {} s: {}", redact(url), attempt,
+                        this.retry.maxAttempts(), backoff.toMillis() / 1000.0, describe(e));
+                try {
+                    this.sleeper.sleep(backoff);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether a fetch error is a transient transport error worth repeating: a DNS failure, a refused, reset or timed
+     * out connection, an unexpected end of the stream, or an HTTP status 5xx or 429. A missing repository
+     * ({@link NoRemoteRepositoryException}), an authentication or permission failure (HTTP 401/403), an invalid URL
+     * and any other error are not transient.
+     */
+    public static boolean isTransient(Throwable error) {
+        var depth = 0;
+        for (var t = error; t != null && depth < 20; t = t.getCause(), depth++) {
+            if (t instanceof NoRemoteRepositoryException) {
+                return false;
+            }
+            if (t instanceof UnknownHostException || t instanceof SocketException
+                    || t instanceof SocketTimeoutException || t instanceof HttpTimeoutException
+                    || t instanceof EOFException) {
+                return true;
+            }
+            if (t instanceof org.eclipse.jgit.errors.TransportException && t.getMessage() != null
+                    && TRANSIENT_HTTP_STATUS.matcher(t.getMessage().strip()).find()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Message of {@code e} plus its root cause, for the retry log. */
+    private static String describe(Throwable e) {
+        var root = e;
+        for (var depth = 0; root.getCause() != null && root.getCause() != root && depth < 20; depth++) {
+            root = root.getCause();
+        }
+        var text = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+        return root == e || java.util.Objects.equals(root.getMessage(), e.getMessage()) ? text
+                : text + " (caused by " + root + ")";
     }
 
     /** @param created whether the cache repository was (re-)created by this call */
