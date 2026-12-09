@@ -16,6 +16,7 @@ import org.eclipse.slm.common.restclient.feign.FeignResponseException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -572,5 +573,53 @@ class AnsibleJobSubmitterTest {
             assertThat(e.isOutcomeUnknown()).isFalse();
         }
         assertThat(requests).isEmpty();
+    }
+
+    // ---------------------------------------------------------------- cancel / get
+
+    @Test
+    void cancelPostsToTheCancelEndpointWithUserAndServiceAuthorization() throws IOException {
+        respondJob();
+        responseStatus = 202;
+
+        var result = submitter().cancel(USER_TOKEN, JOB_ID);
+
+        assertThat(result).isEqualTo(AnsibleJobCancelResult.CANCEL_REQUESTED);
+        var request = requests.get(0);
+        assertThat(request.method()).isEqualTo("POST");
+        assertThat(request.path()).isEqualTo("/ansible-service/jobs/" + JOB_ID + "/cancel");
+        assertThat(request.headers().get("authorization")).containsExactly("Bearer " + USER_TOKEN);
+        assertThat(request.headers().get("x-slm-service-authorization")).containsExactly("Bearer " + SERVICE_TOKEN);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"404, NOT_FOUND", "403, NOT_FOUND", "409, NOT_CANCELABLE"})
+    void cancelMapsTheRefusals(int status, AnsibleJobCancelResult expected) {
+        respond(status, "application/problem+json", "{\"title\":\"x\"}");
+
+        assertThat(submitter().cancel(USER_TOKEN, JOB_ID)).isEqualTo(expected);
+    }
+
+    @Test
+    void cancelFailureOtherwiseIsRejected() {
+        respond(500, "application/json", "{}");
+
+        assertThatThrownBy(() -> submitter().cancel(USER_TOKEN, JOB_ID))
+                .isInstanceOf(AnsibleJobRejectedException.class);
+    }
+
+    @Test
+    void getJobReturnsTheJobOrEmptyIfNotAccessible() throws IOException {
+        respondJob();
+        responseStatus = 200;
+        assertThat(submitter().getJob(USER_TOKEN, JOB_ID)).hasValueSatisfying(j -> {
+            assertThat(j.id()).isEqualTo(JOB_ID);
+            assertThat(j.status()).isEqualTo(AnsibleJobStatus.PENDING);
+        });
+        assertThat(requests.get(0).method()).isEqualTo("GET");
+        assertThat(requests.get(0).path()).isEqualTo("/ansible-service/jobs/" + JOB_ID);
+
+        respond(404, "application/problem+json", "{}");
+        assertThat(submitter().getJob(USER_TOKEN, JOB_ID)).isEmpty();
     }
 }

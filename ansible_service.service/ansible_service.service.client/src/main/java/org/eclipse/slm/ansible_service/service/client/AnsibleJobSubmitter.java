@@ -24,12 +24,13 @@ import java.net.UnknownHostException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Creates jobs in the ansible_service for SLM services: the user's token as {@code Authorization} and the calling
+ * Creates, reads and cancels jobs in the ansible_service for SLM services: the user's token as {@code Authorization} and the calling
  * service's own service-account token of the same issuer (bean {@code serviceAccountTokenSuppliers}) as X-Slm-Service-Authorization.
  *
  * <p>Every failure is reported as {@link AnsibleJobRejectedException} without cause and with a fixed message, so no
@@ -238,5 +239,60 @@ public class AnsibleJobSubmitter {
             case 502, 503, 504 -> AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE;
             default -> null;
         };
+    }
+
+    /**
+     * Requests the cancellation of a job. Only the user who created the job and admins may cancel it.
+     *
+     * @param userBearerToken raw access token of the user (a leading "Bearer " is tolerated)
+     * @throws AnsibleJobRejectedException if the service could not be reached or failed otherwise
+     */
+    public AnsibleJobCancelResult cancel(String userBearerToken, UUID jobId) {
+        var token = rawToken(userBearerToken);
+        try {
+            this.client(token).jobs().cancelJob(jobId);
+            return AnsibleJobCancelResult.CANCEL_REQUESTED;
+        } catch (FeignResponseException e) {
+            return switch (e.getStatusCode()) {
+                case 404, 403 -> AnsibleJobCancelResult.NOT_FOUND;
+                case 409 -> AnsibleJobCancelResult.NOT_CANCELABLE;
+                default -> throw rejected(e.getStatusCode(), errorCode(e.getStatusCode(), e.getBody()), false);
+            };
+        } catch (RetryableException e) {
+            throw rejected(503, AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE, !isBeforeSending(e));
+        } catch (FeignException e) {
+            throw rejected(e.status() > 0 ? e.status() : 500, AnsibleJobErrorCode.INTERNAL_ERROR, false);
+        } catch (IllegalStateException e) {
+            throw rejected(503, AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE, false);
+        }
+    }
+
+    /**
+     * The job, if it exists and the user may access it.
+     *
+     * @param userBearerToken raw access token of the user (a leading "Bearer " is tolerated)
+     * @throws AnsibleJobRejectedException if the service could not be reached or failed otherwise
+     */
+    public Optional<AnsibleJobDTO> getJob(String userBearerToken, UUID jobId) {
+        var token = rawToken(userBearerToken);
+        try {
+            var response = this.client(token).jobs().getJob(jobId);
+            return Optional.ofNullable(response == null ? null : response.getBody());
+        } catch (FeignResponseException e) {
+            if (e.getStatusCode() == 404 || e.getStatusCode() == 403) {
+                return Optional.empty();
+            }
+            throw rejected(e.getStatusCode(), errorCode(e.getStatusCode(), e.getBody()), false);
+        } catch (RetryableException e) {
+            throw rejected(503, AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE, false);
+        } catch (FeignException e) {
+            throw rejected(e.status() > 0 ? e.status() : 500, AnsibleJobErrorCode.INTERNAL_ERROR, false);
+        } catch (IllegalStateException e) {
+            throw rejected(503, AnsibleJobErrorCode.DEPENDENCY_UNAVAILABLE, false);
+        }
+    }
+
+    private AnsibleServiceClient client(String token) {
+        return this.clientFactory.create(token, this.serviceAccountTokenSupplierForIssuer.apply(issuerOf(token)));
     }
 }
