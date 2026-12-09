@@ -164,6 +164,12 @@ ansible-service:
     container-uid: 1000
     container-gid: 0
     repo-cache-dir: "/var/lib/ansible-service/repos"
+    # Retry of the repository fetch on transient transport errors (DNS, connection, timeouts, HTTP 5xx/429). An unknown
+    # ref, a missing repository or an authentication failure fail at once. Waits: initial-backoff, doubled, capped.
+    repo-fetch-retry:
+      max-attempts: 3
+      initial-backoff: 10s
+      max-backoff: 30s
     max-timeout-minutes: 240
     max-cpus: 4.0
     max-memory-mb: 8192

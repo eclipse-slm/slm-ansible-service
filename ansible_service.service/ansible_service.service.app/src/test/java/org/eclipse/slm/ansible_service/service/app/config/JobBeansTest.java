@@ -12,7 +12,8 @@ class JobBeansTest {
     void jobRunnerFailsFastWithoutJobsSection() {
         var properties = new AnsibleServiceProperties(null, null, null);
 
-        assertThatThrownBy(() -> new JobBeans().jobRunner(null, null, null, null, null, null, properties, null, null, null))
+        assertThatThrownBy(() -> new JobBeans().jobRunner(null, null, null, null, null, null, properties, null, null, null,
+                new RepoFetchRetryProperties(3, java.time.Duration.ofSeconds(10), java.time.Duration.ofSeconds(30))))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("ansible-service.jobs must be configured");
     }

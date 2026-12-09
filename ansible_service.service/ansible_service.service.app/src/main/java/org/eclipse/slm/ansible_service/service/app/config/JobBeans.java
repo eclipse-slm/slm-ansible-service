@@ -41,9 +41,11 @@ public class JobBeans {
     JobRunner jobRunner(AnsibleJobRepository jobs, JobEventRepository events, JobLogChunkRepository logs,
                         OutboxEntryRepository outbox, JobContainerLauncher launcher, LogStreamHub hub,
                         AnsibleServiceProperties properties, PreparedContexts preparedContexts,
-                        TransactionOperations transactions, ImagePolicy imagePolicy) {
+                        TransactionOperations transactions, ImagePolicy imagePolicy,
+                        RepoFetchRetryProperties repoFetchRetry) {
         return new JobRunner(jobs, events, logs, outbox,
-                new RepoFetcher(Path.of(properties.requireJobs().repoCacheDir())), launcher, hub, properties,
+                new RepoFetcher(Path.of(properties.requireJobs().repoCacheDir()), RepoFetcher.Options.defaults(),
+                        repoFetchRetry.toRetry()), launcher, hub, properties,
                 preparedContexts, new PrivateDataDirBuilder(new InventoryBuilder(), new ExtraVarsBuilder(properties.platform())),
                 transactions, imagePolicy);
     }

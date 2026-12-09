@@ -266,6 +266,7 @@ environment variables.
 | `ansible-service.registries.engine` | `registries` | Vault KV engine of the registry credentials (`registry-credentials/<key>`); the service policy needs read, write, delete and list on it |
 | `ansible-service.jobs.container-uid` / `container-gid` | `1000` / `0` | User of the job container |
 | `ansible-service.jobs.repo-cache-dir` | `/var/lib/ansible-service/repos` | Bare repository cache (volume) |
+| `ansible-service.jobs.repo-fetch-retry.max-attempts` / `initial-backoff` / `max-backoff` | `3` / `10s` / `30s` | Retry of the repository fetch on transient transport errors (DNS, refused/reset connection, timeouts, HTTP 5xx and 429); the wait doubles per attempt up to `max-backoff`. An unknown ref, a missing repository or an authentication failure fail at once (`REPO_CLONE_FAILED`). `max-attempts: 1` disables the retry |
 | `ansible-service.jobs.max-resources` | `50` | Limit of `targets` |
 | `ansible-service.jobs.max-concurrent-resolutions` | `16` | Contexts resolved at the same time at creation; more get 503 |
 | `ansible-service.jobs.resolve-timeout-seconds` | `30` | Deadline of the resolution (503 afterwards); callers' read timeouts must exceed it |
@@ -391,7 +392,8 @@ the created container before it starts, so no filesystem is shared with the Dock
 * **Docker log driver.** Job containers use `json-file` without rotation. A re-attach replays the complete output, so the
   Docker daemon must not configure rotation (`max-size` / `max-file`) for the default `json-file` driver.
 * **Repository cache.** `ansible-service.jobs.repo-cache-dir` holds one bare repository per URL. It is only a cache (a
-  fetch happens for every job and a failed fetch fails the job), can be deleted at any time, and is never garbage
+  fetch happens for every job and a failed fetch fails the job after the retries for transient transport errors,
+  `repo-fetch-retry`), can be deleted at any time, and is never garbage
   collected: put it on a volume with enough space. Repositories need `https`, at most 200 MB and 20000 files per job.
 * **Recovery.** At startup and every minute until all jobs are handled, `JobRecovery` handles jobs created before the
   start: `RUNNING` jobs whose container still exists are re-attached (on a separate executor, they do not take slots),
