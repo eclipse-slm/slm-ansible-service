@@ -22,6 +22,8 @@
 #
 # Tags: push to a branch -> :<branch>, tag X.Y.Z -> :X.Y.Z (referenced by the capability definition),
 # pull request -> build only. A capability may use its own workflow instead.
+# `runs-on` (JSON, default "ubuntu-latest") moves the job to another runner, e.g. a self-hosted runner of a private
+# capability repository: runs-on: '["self-hosted", "slm-e-build"]'.
 # With `molecule: true` (default) it also builds the test variant FROM the built image plus molecule and the molecule
 # docker driver (ee/molecule/ of this repository, pinned versions) and tags it like the image with the
 # suffix -molecule (:X.Y.Z-molecule, :<branch>-molecule; pull request -> build only). The container tests
@@ -48,6 +50,11 @@ on:
         required: false
         type: boolean
         default: true
+      runs-on:
+        description: Runner of the job as JSON, e.g. '["self-hosted", "my-label"]' for a private repository with its own runner
+        required: false
+        type: string
+        default: '"ubuntu-latest"'
     secrets:
       registry-username:
         description: User of the registry of image, when it is not ghcr.io
@@ -58,7 +65,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
     permissions:
       contents: read
       packages: write
