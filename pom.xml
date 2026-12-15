@@ -60,8 +60,8 @@
     <properties>
         <revision>1.0.0-SNAPSHOT</revision>
         <!-- Version of the slm-common modules (common.*, https://github.com/eclipse-slm/slm-common) this service is built against !-->
-        <slm.common.version>1.0.0-SNAPSHOT</slm.common.version>
-        <vault.client.version>1.1.0</vault.client.version>
+        <slm.common.version>1.0.0</slm.common.version>
+        <vault.client.version>1.2.0</vault.client.version>
         <java.version>21</java.version>
         <resource.delimiter>^</resource.delimiter>
         <maven.compiler.source>${java.version}</maven.compiler.source>
@@ -316,6 +316,8 @@
                 <artifactId>flatten-maven-plugin</artifactId>
                 <version>${maven.plugin.flatten}</version>
                 <configuration>
+                    <!-- ossrh keeps name, description, url, scm and developers, which Maven Central requires -->
+                    <flattenMode>ossrh</flattenMode>
                     <updatePomFile>true</updatePomFile>
                 </configuration>
                 <executions>
