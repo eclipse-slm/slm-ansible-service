@@ -71,6 +71,7 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
+      - uses: eclipse-slm/slm-ansible-service/.github/actions/docker-mirror@main
 
       - name: Image name
         id: image

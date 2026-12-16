@@ -91,6 +91,8 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: eclipse-slm/slm-ansible-service/.github/actions/docker-mirror@main
+
       - name: Check out the molecule image definition
         uses: actions/checkout@v7
         with:
@@ -143,6 +145,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - uses: eclipse-slm/slm-ansible-service/.github/actions/docker-mirror@main
 
       - uses: actions/download-artifact@v8
         with:
