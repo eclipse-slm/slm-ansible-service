@@ -3,7 +3,13 @@
 # also the default image of jobs. The images of capabilities and profilers are built by their own repositories from
 # an `execution-environment/` directory (see README.md). CI-agnostic: only needs docker.
 #
-#   ./build.sh
+#   ./build.sh                 # default line (ansible-core 2.22, base/VERSION)
+#   EE_BASE_LINE=2.16 ./build.sh   # legacy line (ansible-core 2.16, base/VERSION-2.16)
+#
+# Two lines exist: the default line and the legacy line `2.16` for targets with Python 2.7 or 3.6 (ansible-core 2.16 is
+# the last release that supports them, 2.17 needs Python 3.7 on the target). The Dockerfile is the same, the line sets
+# the Python image of the control side (2.16 needs Python 3.10-3.12), the requirements file and the version file. Moving
+# tags of the legacy line carry the suffix -2.16 (e.g. develop-2.16), so `latest` and `develop` stay on the default line.
 #
 # The base image has its own version, independent of the SLM version: base/VERSION, <ansible-core major.minor>-<n>,
 # e.g. 2.22-1 = ansible-core 2.22, first image of that line; n counts every other change of base/ (an ansible-core patch
@@ -22,10 +28,16 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 REGISTRY="${ANSIBLE_EE_REGISTRY:-ghcr.io/eclipse-slm/slm-ansible-service}"
-BASE_VERSION="${ANSIBLE_EE_BASE_VERSION:-$(tr -d '[:space:]' < base/VERSION)}"
+LINE="${EE_BASE_LINE:-default}"
+case "$LINE" in
+  default) VERSION_FILE=base/VERSION; PYTHON_IMAGE=python:3.13-slim; REQUIREMENTS=requirements.txt; TAG_SUFFIX="" ;;
+  2.16)    VERSION_FILE=base/VERSION-2.16; PYTHON_IMAGE=python:3.12-slim; REQUIREMENTS=requirements-2.16.txt; TAG_SUFFIX="-2.16" ;;
+  *) echo "Unknown EE_BASE_LINE '$LINE' (default or 2.16)" >&2; exit 1 ;;
+esac
+BASE_VERSION="${ANSIBLE_EE_BASE_VERSION:-$(tr -d '[:space:]' < "$VERSION_FILE")}"
 BASE="${REGISTRY}/ee-base"
 PUSH="${PUSH:-false}"
-[ -n "$BASE_VERSION" ] || { echo "No base version (base/VERSION is empty)" >&2; exit 1; }
+[ -n "$BASE_VERSION" ] || { echo "No base version (${VERSION_FILE} is empty)" >&2; exit 1; }
 
 [ "$#" -eq 0 ] || { echo "Usage: $0 (no arguments; profiler and capability images are built by their repositories)" >&2; exit 1; }
 
@@ -71,16 +83,19 @@ push_base() {
          push "${BASE}:${BASE_VERSION}" ;;
     esac
   fi
-  for t in ${EXTRA_TAGS:-} ${BASE_EXTRA_TAGS:-}; do push "${BASE}:${t}"; done
+  for t in ${EXTRA_TAGS:-} ${BASE_EXTRA_TAGS:-}; do push "${BASE}:${t}${TAG_SUFFIX}"; done
 }
 
-build "$BASE" "$BASE_VERSION" "${EXTRA_TAGS:-} ${BASE_EXTRA_TAGS:-}" -f base/Dockerfile base
+EXTRA_BUILD_TAGS=""
+for t in ${EXTRA_TAGS:-} ${BASE_EXTRA_TAGS:-}; do EXTRA_BUILD_TAGS="$EXTRA_BUILD_TAGS ${t}${TAG_SUFFIX}"; done
+build "$BASE" "$BASE_VERSION" "$EXTRA_BUILD_TAGS" -f base/Dockerfile \
+  --build-arg "PYTHON_IMAGE=${PYTHON_IMAGE}" --build-arg "REQUIREMENTS=${REQUIREMENTS}" base
 
 # The version names the ansible-core line of the image (<major.minor>-<n>); a mismatch is a forgotten bump of base/VERSION
 ansible_core=$(docker run --rm "${BASE}:${BASE_VERSION}" python -c 'import ansible.release; print(ansible.release.__version__)')
 case "$BASE_VERSION" in
   "${ansible_core%.*}-"[0-9]*) echo "${BASE}:${BASE_VERSION} contains ansible-core ${ansible_core}" ;;
-  *) echo "base/VERSION ${BASE_VERSION} does not match the ansible-core of the image (${ansible_core}):" \
+  *) echo "${VERSION_FILE} ${BASE_VERSION} does not match the ansible-core of the image (${ansible_core}):" \
           "expected ${ansible_core%.*}-<n>" >&2; exit 1 ;;
 esac
 push_base

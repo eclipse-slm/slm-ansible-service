@@ -190,15 +190,18 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          BASE_VERSION=$(tr -d '[:space:]' < ee/base/VERSION)
           if [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]] || ! git fetch --no-tags --depth=1 origin "$BEFORE" >/dev/null 2>&1; then
             echo "Diff range unknown, skipping the check"; exit 0
           fi
           CHANGED=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- ee/base/) || { echo "Diff failed, skipping the check"; exit 0; }
-          if [[ -n "$CHANGED" ]] && ! grep -qx 'ee/base/VERSION' <<<"$CHANGED" \
-              && docker manifest inspect "ghcr.io/eclipse-slm/slm-ansible-service/ee-base:${BASE_VERSION}" >/dev/null 2>&1; then
-            echo "::warning file=ee/base/VERSION::ee/base/ changed but base/VERSION (${BASE_VERSION}) was not bumped; ghcr.io/eclipse-slm/slm-ansible-service/ee-base:${BASE_VERSION} is published and stays unchanged"
-          fi
+          # two lines (ee/base/VERSION and ee/base/VERSION-2.16, see ee/README.md); base/Dockerfile is shared by both
+          for VERSION_FILE in ee/base/VERSION ee/base/VERSION-2.16; do
+            BASE_VERSION=$(tr -d '[:space:]' < "$VERSION_FILE")
+            if [[ -n "$CHANGED" ]] && ! grep -qx "$VERSION_FILE" <<<"$CHANGED" \
+                && docker manifest inspect "ghcr.io/eclipse-slm/slm-ansible-service/ee-base:${BASE_VERSION}" >/dev/null 2>&1; then
+              echo "::warning file=${VERSION_FILE}::ee/base/ changed but ${VERSION_FILE} (${BASE_VERSION}) was not bumped; ghcr.io/eclipse-slm/slm-ansible-service/ee-base:${BASE_VERSION} is published and stays unchanged"
+            fi
+          done
       - name: Build and push the base execution environment image
         run: |
           EXTRA_TAGS=""
@@ -214,3 +217,5 @@ jobs:
           fi
           echo "Building execution environment: base :$(cat ee/base/VERSION) ${EXTRA_TAGS}"
           EXTRA_TAGS="$EXTRA_TAGS" PUSH_BASE_VERSION="$PUSH_BASE_VERSION" PUSH=true ee/build.sh
+          echo "Building execution environment: legacy base :$(cat ee/base/VERSION-2.16)"
+          EE_BASE_LINE=2.16 EXTRA_TAGS="$EXTRA_TAGS" PUSH_BASE_VERSION="$PUSH_BASE_VERSION" PUSH=true ee/build.sh

@@ -2,7 +2,12 @@
 # the runner user. No capability specific content: the capability and profiler images (execution-environment/ of their
 # repositories) are built FROM this one.
 # Build with ../build.sh (see ../README.md).
-FROM python:3.13-slim
+# PYTHON_IMAGE / REQUIREMENTS select the line (build.sh): default = Python 3.13 + ansible-core 2.22, 2.16 = Python 3.12
+# (the control side of ansible-core 2.16 needs 3.10-3.12) + ansible-core 2.16 for targets with Python 2.7 / 3.6.
+ARG PYTHON_IMAGE=python:3.13-slim
+ARG REQUIREMENTS=requirements.txt
+FROM ${PYTHON_IMAGE}
+ARG REQUIREMENTS
 
 # Fail fast on unreachable hosts: SSH connect timeout 10 s and one retry (Ansible defaults: 10 s and 3 retries with
 # backoff, minutes in total). Both only affect connecting, not the duration of tasks.
@@ -21,7 +26,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         openssh-client sshpass git ca-certificates rsync \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt /tmp/requirements.txt
+COPY ${REQUIREMENTS} /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt \
     && mkdir -p "$ANSIBLE_COLLECTIONS_PATH" "$ANSIBLE_ROLES_PATH" \
     && chmod -R a+rX /usr/share/ansible \

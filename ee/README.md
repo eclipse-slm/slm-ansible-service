@@ -33,6 +33,25 @@ and the default image of jobs pin such a version, so a capability tag always run
 |---|---|
 | `1.0.0` | Python 3.12, ansible-core 2.17 (end of life since Nov 2025), ansible-runner 2.4 (old semantic version scheme) |
 | `2.22-1` | Python 3.13, ansible-core 2.22, ansible-runner 2.4 |
+| `2.16-1` | Python 3.12, ansible-core 2.16, ansible-runner 2.4 (legacy line, see below) |
+
+### Legacy line `2.16` (targets with Python 2.7 or 3.6)
+
+ansible-core 2.22 needs Python >= 3.9 on the target, 2.17 Python >= 3.7. **2.16 is the last release that supports targets
+with Python 2.7 and 3.6** (Python 3.4 is not supported by any of them; point `ansible_python_interpreter` at an
+installed `python2.7` on such a host). The legacy line is a second base image of the same repository:
+
+| | default line | legacy line |
+|---|---|---|
+| Version file | `base/VERSION` | `base/VERSION-2.16` |
+| Control side | Python 3.13, `base/requirements.txt` | Python 3.12 (2.16 needs 3.10-3.12), `base/requirements-2.16.txt` |
+| Build | `./build.sh` | `EE_BASE_LINE=2.16 ./build.sh` |
+| Moving tags | `develop`, `latest`, branch tag | the same with the suffix `-2.16` (`develop-2.16`, ...) |
+
+Both lines are built from `base/Dockerfile` (build arguments `PYTHON_IMAGE`, `REQUIREMENTS`) and published by CI.
+Capabilities and profilers for old targets build `FROM ee-base:2.16-1` and use only modules that run on the target's
+Python (ansible.builtin without Python-3-only features); the default image of jobs stays on the default line. Do not move
+the legacy line to ansible-core 2.17 or newer: it exists because of the targets.
 
 * **A published base version is immutable.** Before pushing `ee-base:<base version>`, `build.sh` checks
   whether the tag already exists in the registry (`docker manifest inspect`). If it does, the version tag is not pushed
@@ -50,7 +69,7 @@ and the default image of jobs pin such a version, so a capability tag always run
 
 | File | Purpose |
 |---|---|
-| `base/Dockerfile`, `base/requirements.txt` | Base image, no capability specific content |
+| `base/Dockerfile`, `base/requirements.txt`, `base/requirements-2.16.txt`, `base/VERSION`, `base/VERSION-2.16` | Base image of both lines, no capability specific content |
 | `molecule/Dockerfile`, `molecule/requirements.*` | Test variant `<image>:<tag>-molecule` of a capability image with the molecule drivers of the container tests and the Jenkins VM tests (see [Molecule tests](#molecule-tests)) |
 | `molecule/scenario/` | Template of a molecule container scenario (`molecule.yml`, systemd `Dockerfile.j2`) |
 | `build.sh` | Builds the base image, optional push (retried) |
