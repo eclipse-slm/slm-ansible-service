@@ -56,6 +56,15 @@ on:
         required: false
         type: string
         default: container
+      artifact-suffix:
+        description: >-
+          Suffix of the name of the artifact that carries the test image from the build job to the test jobs
+          (`molecule-image-<scenario><suffix>`). Set it, e.g. `-legacy`, when one workflow run calls this workflow
+          more than once with the same scenario (two execution environments), otherwise the calls share one artifact
+          and test each other's image.
+        required: false
+        type: string
+        default: ''
       working-directory:
         description: Directory molecule is started in (the directory that contains molecule/)
         required: false
@@ -125,7 +134,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: molecule-image-${{ inputs.scenario }}
+          name: molecule-image-${{ inputs.scenario }}${{ inputs.artifact-suffix }}
           path: ${{ runner.temp }}/molecule-image.tar.gz
           retention-days: 1
           compression-level: 0
@@ -150,7 +159,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: molecule-image-${{ inputs.scenario }}
+          name: molecule-image-${{ inputs.scenario }}${{ inputs.artifact-suffix }}
           path: ${{ runner.temp }}
 
       - name: Load the test image
