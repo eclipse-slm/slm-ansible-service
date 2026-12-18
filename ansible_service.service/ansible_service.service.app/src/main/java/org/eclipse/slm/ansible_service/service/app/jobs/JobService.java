@@ -15,6 +15,7 @@ import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargets;
 import org.eclipse.slm.ansible_service.service.app.targets.ExecutionTargetsRequest;
 import org.eclipse.slm.ansible_service.service.app.workspace.ExtraVarsBuilder;
 import org.eclipse.slm.ansible_service.service.app.workspace.RepoFetcher;
+import org.eclipse.slm.ansible_service.service.app.workspace.PlaybookSources;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.task.TaskExecutor;
@@ -58,6 +59,9 @@ public class JobService {
     static final String QUEUE_FULL_MESSAGE = "Job queue full";
     static final String TOKEN_ACCESS_NOT_SUPPORTED_MESSAGE = "tokenAccess is not supported yet";
     static final String RESOLVE_TIMEOUT_MESSAGE = "Resolving the job context timed out";
+    static final String SYSTEM_JOB_PLAYBOOK_SOURCE_MESSAGE =
+            "action.repo is not an allowed playbook source of system jobs "
+                    + "(ansible-service.security.system-job-playbook-sources)";
     static final String TOO_MANY_RESOLUTIONS_MESSAGE = "Too many concurrent job submissions";
 
     private final AnsibleJobRepository jobs;
@@ -73,6 +77,7 @@ public class JobService {
     private final ImagePolicy imagePolicy;
     private final PreparedContexts preparedContexts;
     private final SecretOutputs secretOutputs;
+    private final PlaybookSources systemJobPlaybookSources;
 
     /**
      * @param executor             executor of the jobs ({@code ansibleJobExecutor})
@@ -126,6 +131,8 @@ public class JobService {
         this.vaultFactory = vaultFactory;
         this.preparedContexts = preparedContexts;
         this.secretOutputs = secretOutputs;
+        this.systemJobPlaybookSources = new PlaybookSources(properties.security() == null ? List.of()
+                : properties.security().systemJobPlaybookSources());
     }
 
     /**
@@ -148,6 +155,12 @@ public class JobService {
                     TOKEN_ACCESS_NOT_SUPPORTED_MESSAGE);
         }
         validate(request);
+        if (identity.system() && !this.systemJobPlaybookSources.isAllowed(request.action().repo())) {
+            // the caller must not choose the playbook that runs with the targets' credentials read by this service
+            LOG.warn("System job of '{}' rejected: repository is not an allowed playbook source of system jobs",
+                    identity.subject());
+            throw new IllegalArgumentException(SYSTEM_JOB_PLAYBOOK_SOURCE_MESSAGE);
+        }
         if (isJobQueueFull()) {
             // cheap pre-check: do not resolve (and load resource management / Vault) for a job that cannot be queued
             LOG.warn("Job of '{}' rejected before resolving: job queue full", identity.subject());

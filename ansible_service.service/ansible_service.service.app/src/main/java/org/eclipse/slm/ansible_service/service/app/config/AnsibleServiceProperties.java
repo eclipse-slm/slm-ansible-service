@@ -229,11 +229,15 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
      * @param secretOutputPrefixes Vault locations ({@code <engine>} or {@code <engine>/<prefix>}) that a job's
      *                       {@code secretOutputPath} must lie under. Empty means no job may use the secret output
      *                       channel (fail closed). The {@code credentials} engine stays blocked even if listed.
+     * @param systemJobPlaybookSources repositories ({@code https://host/org/repo}) or namespaces ending with "/"
+     *                       ({@code https://host/org/}) that system jobs may run playbooks from. System jobs run with
+     *                       the credentials of their targets, so this list fails closed: empty (default) means no
+     *                       system job is accepted. See {@code PlaybookSources}.
      */
     public record Security(List<ClientRef> allowedCallers, List<ClientRef> systemCallers, String adminRole,
                            String audience, List<String> systemJobSecretEngines, List<String> secretOutputPrefixes,
                            List<String> allowedIssuers, List<String> allowedClientIds,
-                           List<String> callerSecretEngines) {
+                           List<String> callerSecretEngines, List<String> systemJobPlaybookSources) {
         /** Engines read with the admin client for user jobs if not configured. */
         public static final List<String> DEFAULT_CALLER_SECRET_ENGINES = List.of("service-repositories");
 
@@ -259,6 +263,14 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
                         List<String> allowedIssuers, List<String> allowedClientIds) {
             this(allowedCallers, systemCallers, adminRole, audience, systemJobSecretEngines, secretOutputPrefixes,
                     allowedIssuers, allowedClientIds, null);
+        }
+
+        /** Without playbook sources of system jobs (no system job is accepted). */
+        public Security(List<ClientRef> allowedCallers, List<ClientRef> systemCallers, String adminRole,
+                        String audience, List<String> systemJobSecretEngines, List<String> secretOutputPrefixes,
+                        List<String> allowedIssuers, List<String> allowedClientIds, List<String> callerSecretEngines) {
+            this(allowedCallers, systemCallers, adminRole, audience, systemJobSecretEngines, secretOutputPrefixes,
+                    allowedIssuers, allowedClientIds, callerSecretEngines, null);
         }
 
         @org.springframework.boot.context.properties.bind.ConstructorBinding
@@ -294,6 +306,16 @@ public record AnsibleServiceProperties(Jobs jobs, Docker docker, Security securi
             callerSecretEngines = callerSecretEngines == null ? DEFAULT_CALLER_SECRET_ENGINES : List.copyOf(callerSecretEngines);
             for (var engine : callerSecretEngines) {
                 notBlank(engine, "security.caller-secret-engines[]");
+            }
+            systemJobPlaybookSources = systemJobPlaybookSources == null ? List.of()
+                    : List.copyOf(systemJobPlaybookSources);
+            for (var source : systemJobPlaybookSources) {
+                notBlank(source, "security.system-job-playbook-sources[]");
+            }
+            try {
+                new org.eclipse.slm.ansible_service.service.app.workspace.PlaybookSources(systemJobPlaybookSources);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException(PREFIX + "security.system-job-playbook-sources: " + e.getMessage());
             }
         }
     }

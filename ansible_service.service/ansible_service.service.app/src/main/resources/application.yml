@@ -222,6 +222,10 @@ ansible-service:
     # Vault KV engines that secretRefs/repoCredentialRef of system jobs may address. System jobs read Vault with
     # the admin client: empty = no caller-supplied refs allowed for system jobs (fail closed). Never list "credentials".
     system-job-secret-engines: []
+    # Repositories (https://host/org/repo) or namespaces ending with "/" (https://host/org/) that system jobs may run
+    # playbooks from. System jobs run with the credentials of their targets: empty = every system job is rejected
+    # (fail closed). List only sources whose content the operator trusts, e.g. the repositories of the capabilities.
+    system-job-playbook-sources: []
     # Vault KV engines whose refs (secretRefs/repoCredentialRef, only sent by allowed callers) of user jobs are read with
     # the admin client, because users have no Vault policy for them: the registry credentials of service repositories.
     # The ansible-service Vault policy must allow reading them. Never list "credentials".

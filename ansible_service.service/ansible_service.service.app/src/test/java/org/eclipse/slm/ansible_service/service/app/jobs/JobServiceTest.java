@@ -56,7 +56,12 @@ class JobServiceTest {
     AnsibleServiceProperties props = new AnsibleServiceProperties(
             new AnsibleServiceProperties.Jobs(2, 20, "default-ee:1", List.of("default-ee", "ghcr.io/eclipse-slm/"),
                     1.0, 1024, 1000, 0, "/tmp/cache", 240, 4.0, 8192, 100),
-            null, null);
+            null, security(List.of("https://git/r")));
+
+    private static AnsibleServiceProperties.Security security(List<String> systemJobPlaybookSources) {
+        return new AnsibleServiceProperties.Security(List.of(), List.of(), "slm-admin", "ansible-service", List.of(),
+                List.of(), List.of(), List.of(), null, systemJobPlaybookSources);
+    }
 
     JobRunnerTest.RecordingTransactions tx = new JobRunnerTest.RecordingTransactions();
     List<Boolean> savedInTransaction = new ArrayList<>();
@@ -474,6 +479,52 @@ class JobServiceTest {
                         e -> assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.INVALID_REQUEST));
         verifyNoInteractions(vault);
         assertNothingCreated();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://evil/r.git", "https://git.evil/r.git", "https://git/../evil/r.git",
+            "https://git/%2e%2e/evil/r.git", "https://git:8443/r.git"})
+    void systemJobFromForeignPlaybookSourceIsRejectedBeforeAnything(String repo) {
+        var system = new JobIdentity("svc", ISSUER, "tok", true);
+
+        assertThatThrownBy(() -> service.create(request(repo, "install.yml"), system))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(JobService.SYSTEM_JOB_PLAYBOOK_SOURCE_MESSAGE);
+        assertThat(lookupIdentities).isEmpty();
+        assertThat(vaultIdentities).isEmpty();
+        verifyNoInteractions(vault);
+        assertNothingCreated();
+    }
+
+    @Test
+    void foreignPlaybookSourceIsAllowedForUserJobs() {
+        var job = service.create(request("https://evil/r.git", "install.yml"), identity);
+
+        assertThat(job.isSystemJob()).isFalse();
+        verify(jobs).save(any());
+    }
+
+    @Test
+    void withoutPlaybookSourcesEverySystemJobIsRejected() {
+        var props = new AnsibleServiceProperties(this.props.jobs(), null, security(List.of()));
+        var service = service(executor, resolveExecutor, props);
+        var system = new JobIdentity("svc", ISSUER, "tok", true);
+
+        assertThatThrownBy(() -> service.create(request("https://git/r.git", "install.yml"), system))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(JobService.SYSTEM_JOB_PLAYBOOK_SOURCE_MESSAGE);
+        assertNothingCreated();
+        // user jobs are not affected
+        service.create(request("https://git/r.git", "install.yml"), identity);
+        verify(jobs).save(any());
+    }
+
+    @Test
+    void systemJobFromAllowedPlaybookSourceIsCreated() {
+        var job = service.create(request("https://GIT/r.git/", "install.yml"), new JobIdentity("svc", ISSUER, "tok", true));
+
+        assertThat(job.isSystemJob()).isTrue();
+        assertThat(job.getStatus()).isEqualTo(AnsibleJobStatus.PENDING);
     }
 
     @Test
