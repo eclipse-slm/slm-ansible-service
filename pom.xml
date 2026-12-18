@@ -58,7 +58,7 @@
     </modules>
 
     <properties>
-        <revision>1.1.0</revision>
+        <revision>1.2.0-SNAPSHOT</revision>
         <!-- Version of the slm-common modules (common.*, https://github.com/eclipse-slm/slm-common) this service is built against !-->
         <slm.common.version>1.1.0</slm.common.version>
         <vault.client.version>1.2.0</vault.client.version>
