@@ -302,6 +302,29 @@ class AnsibleServicePropertiesTest {
     }
 
     @Test
+    void bindsSystemJobPlaybookSources() {
+        var map = completeMap();
+        map.put("ansible-service.security.system-job-playbook-sources[0]", "https://github.com/eclipse-slm/");
+        map.put("ansible-service.security.system-job-playbook-sources[1]", "https://git.example.com/ops/playbooks");
+
+        var security = new Binder(new MapConfigurationPropertySource(map))
+                .bind("ansible-service", AnsibleServiceProperties.class).get().security();
+
+        assertThat(security.systemJobPlaybookSources())
+                .containsExactly("https://github.com/eclipse-slm/", "https://git.example.com/ops/playbooks");
+    }
+
+    @Test
+    void systemJobPlaybookSourcesDefaultToEmptyAndRejectInvalidEntries() {
+        assertThat(new AnsibleServiceProperties.Security(null, null, "slm-admin", "ansible-service", null)
+                .systemJobPlaybookSources()).isEmpty();
+        assertThatThrownBy(() -> new AnsibleServiceProperties.Security(List.of(), List.of(), "slm-admin",
+                "ansible-service", List.of(), List.of(), List.of(), List.of(), null, List.of("http://github.com/org/")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("ansible-service.security.system-job-playbook-sources");
+    }
+
+    @Test
     void bindsSystemJobSecretEngines() {
         var map = completeMap();
         map.put("ansible-service.security.system-job-secret-engines[0]", "registries");

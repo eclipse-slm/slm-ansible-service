@@ -217,7 +217,12 @@ detail:
 **System jobs.** A job is a system job only if the `Authorization` token is the very same service account (same issuer
 and subject) and that account is listed in `security.system-callers` (default empty). System jobs read Vault with the
 admin client, therefore their `secretRefs` and `repoCredentialRef` may only address the engines in
-`security.system-job-secret-engines` (default empty: none). User jobs read Vault with the user's own JWT login.
+`security.system-job-secret-engines` (default empty: none). System jobs run with the credentials of their targets,
+therefore their `action.repo` must be one of `security.system-job-playbook-sources` (default empty: every system job is
+rejected with 400). An entry is a repository (`https://github.com/org/repo`) or a namespace ending with `/`
+(`https://github.com/org/`); only `https` URLs without user info, query, `%`, `.` or `..` segments match, scheme and host
+case-insensitively, the path exactly, a trailing `/` or `.git` of the repository ignored. User jobs read Vault with the
+user's own JWT login.
 
 **Authorization of reads.** `JobAccessGuard`: the owner (issuer and subject) and users with the role
 `security.admin-role` (default `slm-admin`) of the same issuer. Jobs are never visible across issuers; other jobs answer 404.
@@ -284,6 +289,7 @@ environment variables.
 | `ansible-service.security.admin-role` | `slm-admin` | Role that sees all jobs of its issuer |
 | `ansible-service.security.audience` | `ansible-service` | Required audience of the service token |
 | `ansible-service.security.system-job-secret-engines` | empty | KV engines refs of system jobs may address (fail closed) |
+| `ansible-service.security.system-job-playbook-sources` | empty | Repositories or namespaces (ending with `/`) system jobs may run playbooks from (fail closed) |
 | `ansible-service.security.caller-secret-engines` | `service-repositories` | KV engines whose refs of user jobs are read with the admin client (users have no Vault policy for the registry credentials of service repositories); the Vault policy `ansible-service` must allow reading them |
 | `ansible-service.security.secret-output-prefixes` | `resources` | Allowed Vault locations for `secretOutputPath` (empty: channel disabled) |
 | `ansible-service.outbox.interval-ms` | `1000` | Publishing interval of the outbox |
