@@ -117,10 +117,25 @@ public class AnsibleJobSubmitter {
     public AnsibleJobDTO submitToTargets(String userBearerToken, AnsibleActionDTO action, List<AnsibleJobTargetDTO> targets,
                                 String serviceName, Map<String, Object> vars, Map<String, String> secretVars,
                                 JobCorrelation correlation, String secretOutputPath) {
+        return submitToTargets(userBearerToken, action, targets, serviceName, vars, secretVars, correlation,
+                secretOutputPath, null);
+    }
+
+    /**
+     * Like {@link #submitToTargets(String, AnsibleActionDTO, List, String, Map, Map, JobCorrelation, String)} for a
+     * job a service account runs on behalf of a user: that user ({@code onBehalfOf}, subject of the same issuer) may
+     * see the job, its log and events, see {@link AnsibleJobCreateRequest}.
+     *
+     * @param onBehalfOf subject of the user, {@code null} or blank for none
+     */
+    public AnsibleJobDTO submitToTargets(String userBearerToken, AnsibleActionDTO action, List<AnsibleJobTargetDTO> targets,
+                                String serviceName, Map<String, Object> vars, Map<String, String> secretVars,
+                                JobCorrelation correlation, String secretOutputPath, String onBehalfOf) {
         var token = rawToken(userBearerToken);
         var request = new AnsibleJobCreateRequest(action, targets == null || targets.isEmpty() ? null : targets, serviceName,
                 vars == null ? Map.of() : vars, secretVars == null ? Map.of() : secretVars, correlation,
-                secretOutputPath == null || secretOutputPath.isBlank() ? null : secretOutputPath);
+                secretOutputPath == null || secretOutputPath.isBlank() ? null : secretOutputPath,
+                onBehalfOf == null || onBehalfOf.isBlank() ? null : onBehalfOf);
         try {
             var serviceTokenSupplier = this.serviceAccountTokenSupplierForIssuer.apply(issuerOf(token));
             var client = this.clientFactory.create(token, serviceTokenSupplier);

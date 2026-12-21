@@ -372,7 +372,8 @@ class JobServiceTest {
     void listIsScopedToIssuer() {
         var mine = List.of(new AnsibleJobEntity());
         var all = List.of(new AnsibleJobEntity(), new AnsibleJobEntity());
-        when(jobs.findByOwnerIssuerAndOwnerOrderByCreatedAtDesc(ISSUER, "alice")).thenReturn(mine);
+        when(jobs.findByOwnerIssuerAndOwnerOrOwnerIssuerAndOnBehalfOfOrderByCreatedAtDesc(ISSUER, "alice", ISSUER, "alice"))
+                .thenReturn(mine);
         when(jobs.findByOwnerIssuerOrderByCreatedAtDesc(ISSUER)).thenReturn(all);
 
         assertThat(service.list("alice", ISSUER, false)).isSameAs(mine);

@@ -39,6 +39,31 @@ class JobAccessGuardTest {
     }
 
     @Test
+    void userOnWhoseBehalfTheJobRunsHasAccessWithinTheIssuer() {
+        var systemJob = job(TENANT_A, "service-account-sm");
+        systemJob.setOnBehalfOf("alice");
+
+        assertThat(guard.canAccess(systemJob, "alice", TENANT_A, plain("alice"))).isTrue();
+        assertThat(guard.canAccess(systemJob, "alice", TENANT_B, plain("alice"))).isFalse();
+        assertThat(guard.canAccess(systemJob, "bob", TENANT_A, plain("bob"))).isFalse();
+    }
+
+    @Test
+    void userOnWhoseBehalfTheJobRunsCannotCancelIt() {
+        var systemJob = job(TENANT_A, "service-account-sm");
+        systemJob.setOnBehalfOf("alice");
+
+        assertThat(guard.canCancel(systemJob, "alice", TENANT_A, plain("alice"))).isFalse();
+        assertThat(guard.canCancel(systemJob, "service-account-sm", TENANT_A, plain("sa"))).isTrue();
+        assertThat(guard.canCancel(systemJob, "carol", TENANT_A, admin("carol"))).isTrue();
+    }
+
+    @Test
+    void jobWithoutOnBehalfOfIsNotOpenToAnEmptySubject() {
+        assertThat(guard.canAccess(job(TENANT_A, "service-account-sm"), "", TENANT_A, plain("x"))).isFalse();
+    }
+
+    @Test
     void otherSubjectDenied() {
         assertThat(guard.canAccess(job(TENANT_A, "bob"), "alice", TENANT_A, plain("alice"))).isFalse();
     }
