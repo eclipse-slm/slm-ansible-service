@@ -20,6 +20,10 @@ import java.util.Map;
  * duplicate resources, and {@code action.connectionTypes} must not be empty; otherwise 400
  * {@link AnsibleJobErrorCode#INVALID_REQUEST}. Capability secrets of {@code serviceName} are only resolved for
  * exactly one target. The ids are available to playbooks as {@code slm.resource_ids} (request order).
+ *
+ * <p>{@code onBehalfOf} (optional) is the subject (same issuer as the caller) of a user on whose behalf the job runs,
+ * e.g. an automatic rollback the service account runs for an update of that user. Besides the owner and the admins
+ * of the issuer, this user may see the job, its log and its events; only the owner and the admins may cancel it.
  */
 public record AnsibleJobCreateRequest(
         AnsibleActionDTO action,
@@ -28,14 +32,22 @@ public record AnsibleJobCreateRequest(
         Map<String, Object> vars,
         Map<String, String> secretVars,
         JobCorrelation correlation,
-        String secretOutputPath
+        String secretOutputPath,
+        String onBehalfOf
 ) {
 
     /** Request without secret output channel. */
     public AnsibleJobCreateRequest(AnsibleActionDTO action, List<AnsibleJobTargetDTO> targets, String serviceName,
                                    Map<String, Object> vars, Map<String, String> secretVars,
                                    JobCorrelation correlation) {
-        this(action, targets, serviceName, vars, secretVars, correlation, null);
+        this(action, targets, serviceName, vars, secretVars, correlation, null, null);
+    }
+
+    /** Request without a user on whose behalf the job runs. */
+    public AnsibleJobCreateRequest(AnsibleActionDTO action, List<AnsibleJobTargetDTO> targets, String serviceName,
+                                   Map<String, Object> vars, Map<String, String> secretVars,
+                                   JobCorrelation correlation, String secretOutputPath) {
+        this(action, targets, serviceName, vars, secretVars, correlation, secretOutputPath, null);
     }
 
     @Override
@@ -43,6 +55,7 @@ public record AnsibleJobCreateRequest(
         return "AnsibleJobCreateRequest[action=" + action + ", targets=" + targets
                 + ", serviceName=" + serviceName + ", vars=" + vars
                 + ", secretVars=" + (secretVars == null ? null : secretVars.keySet())
-                + ", correlation=" + correlation + ", secretOutputPath=" + secretOutputPath + "]";
+                + ", correlation=" + correlation + ", secretOutputPath=" + secretOutputPath
+                + ", onBehalfOf=" + onBehalfOf + "]";
     }
 }

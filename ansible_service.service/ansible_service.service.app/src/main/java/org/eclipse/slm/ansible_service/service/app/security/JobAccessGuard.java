@@ -5,7 +5,7 @@ import org.springframework.security.core.Authentication;
 
 /**
  * Decides who may see a job. Jobs are scoped to the issuer (tenant/realm) of their owner: the owner (same issuer and
- * subject) and admins of the same issuer have access; nobody has access across issuers.
+ * subject), the user the job runs on behalf of and admins of the same issuer have access; nobody has access across issuers.
  */
 public class JobAccessGuard {
 
@@ -37,11 +37,20 @@ public class JobAccessGuard {
                 .anyMatch(a -> API_KEY_AUTHORITY.equals(a.getAuthority()));
     }
 
+    /** Cancelling is left to the owner and the admins: the user a job runs on behalf of may only look at it. */
+    public boolean canCancel(AnsibleJobEntity job, String subject, String issuer, Authentication authentication) {
+        if (job == null || !Issuers.same(job.getOwnerIssuer(), issuer)) {
+            return false;
+        }
+        return subject != null && !subject.isBlank() && subject.equals(job.getOwner()) || isAdmin(authentication);
+    }
+
     public boolean canAccess(AnsibleJobEntity job, String subject, String issuer, Authentication authentication) {
         if (job == null || !Issuers.same(job.getOwnerIssuer(), issuer)) {
             return false;
         }
         var owner = subject != null && !subject.isBlank() && subject.equals(job.getOwner());
-        return owner || isAdmin(authentication);
+        var onBehalfOf = subject != null && !subject.isBlank() && subject.equals(job.getOnBehalfOf());
+        return owner || onBehalfOf || isAdmin(authentication);
     }
 }

@@ -18,6 +18,10 @@ public interface AnsibleJobRepository extends JpaRepository<AnsibleJobEntity, UU
     /** Jobs of one owner, identified by issuer and subject. */
     List<AnsibleJobEntity> findByOwnerIssuerAndOwnerOrderByCreatedAtDesc(String ownerIssuer, String owner);
 
+    /** Jobs of one issuer that a user owns or that run on the user's behalf. */
+    List<AnsibleJobEntity> findByOwnerIssuerAndOwnerOrOwnerIssuerAndOnBehalfOfOrderByCreatedAtDesc(
+            String ownerIssuer, String owner, String onBehalfOfIssuer, String onBehalfOf);
+
     /** All jobs of one issuer (tenant), e.g. for admins of that issuer. */
     List<AnsibleJobEntity> findByOwnerIssuerOrderByCreatedAtDesc(String ownerIssuer);
 
