@@ -9,7 +9,8 @@ import java.util.UUID;
 /** Reads secrets from Vault with the identity of a job. */
 public interface VaultSecretReader {
 
-    Credential credential(UUID credentialId);
+    /** @param path path of the credential in the Vault engine {@code credentials} */
+    Credential credential(UUID credentialId, String path);
 
     Optional<Map<String, String>> kv(String engine, String path);
 

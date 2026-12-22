@@ -25,8 +25,9 @@ class ExecutionTargetsJsonContractTest {
             assertThat(targets.serviceMeta()).isEqualTo(Map.of("port", "8080"));
             assertThat(targets.hosts()).containsExactly(
                     new ExecutionTargetHost("10.0.0.5", resourceId, List.of("ssh", "docker"), "ssh", 22, "ubuntu",
-                            UUID.fromString("0b8e2f54-3a21-4c55-8a1e-5d7d1b2c9f10"), false),
-                    new ExecutionTargetHost("localhost", null, List.of(), "local", null, null, null, true));
+                            UUID.fromString("0b8e2f54-3a21-4c55-8a1e-5d7d1b2c9f10"),
+                            "7d2f9c1e-0a55-4c0b-9d43-3f1b2a6c8e77/0b8e2f54-3a21-4c55-8a1e-5d7d1b2c9f10", false),
+                    new ExecutionTargetHost("localhost", null, List.of(), "local", null, null, null, null, true));
         }
     }
 

@@ -33,7 +33,7 @@ public class JobContextResolver {
 
     /**
      * KV engines that caller-supplied refs (secretRefs, repoCredentialRef) must not address. Credentials are only
-     * read via the credentialId that resource management returns for the target hosts; otherwise a caller could
+     * read via the credential reference (id and path) that resource management returns for the target hosts; otherwise a caller could
      * use the ansible service as confused deputy to read any credential the job identity can access.
      */
     static final Set<String> BLOCKED_SECRET_ENGINES = Set.of(VaultCredentialRepository.VAULT_SECRET_ENGINE_NAME);
@@ -120,7 +120,11 @@ public class JobContextResolver {
                 String password = null;
                 String privateKey = null;
                 if (host.credentialId() != null) {
-                    var credential = withSecretAccess("credential " + host.credentialId(), () -> vault.credential(host.credentialId()));
+                    if (host.credentialPath() == null || host.credentialPath().isBlank()) {
+                        throw new JobPreparationException(AnsibleJobErrorCode.SECRET_ACCESS_DENIED,
+                                "Resource management returned no Vault path for credential " + host.credentialId());
+                    }
+                    var credential = withSecretAccess("credential " + host.credentialId(), () -> vault.credential(host.credentialId(), host.credentialPath()));
                     if (credential.getData() instanceof CredentialDataUsernamePassword up) {
                         // Credentials without username keep the username of resource management.
                         if (up.getUsername() != null && !up.getUsername().isBlank()) {

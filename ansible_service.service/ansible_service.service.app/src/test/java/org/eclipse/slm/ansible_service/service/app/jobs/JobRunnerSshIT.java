@@ -163,7 +163,7 @@ class JobRunnerSshIT {
 
             this.vault = new VaultSecretReader() {
                 @Override
-                public Credential credential(UUID id) {
+                public Credential credential(UUID id, String path) {
                     assertThat(id).isEqualTo(credentialId);
                     return new Credential(id, "ssh", List.of(), new CredentialDataUsernamePassword(SSH_USER, vaultPassword));
                 }
@@ -186,7 +186,7 @@ class JobRunnerSshIT {
                 targetCalls.add(new ExecutionTargetsCall(request.targets().get(0).resourceId(), request.connectionTypes()));
                 return new ExecutionTargets(null, Map.of(), null, List.of(
                         new ExecutionTargetHost("target", resourceId, List.of("ssh"), "ssh", 2222, SSH_USER,
-                                credentialId, false)));
+                                credentialId, "group/" + credentialId, false)));
             };
             this.runner = new JobRunner(jobs, eventRepo, logRepo, outbox, fetcher,
                     new DockerJobContainerLauncher(docker, new RunnerEventParser()), mock(LogStreamHub.class),
