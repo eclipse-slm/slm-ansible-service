@@ -1,6 +1,7 @@
 package org.eclipse.slm.ansible_service.service.app.workspace;
 
 import tools.jackson.databind.ObjectMapper;
+import org.eclipse.slm.ansible_service.api.SecretPlaceholder;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.eclipse.slm.ansible_service.service.app.context.ResolvedJobContext;
 import org.junit.jupiter.api.Test;
@@ -222,5 +223,33 @@ class ExtraVarsBuilderTest {
             builder.write(jobId, context(Map.of()), bundle);
             assertThat((Map<String, Object>) parse(bundle.text("env/extravars")).get("slm")).doesNotContainKey("platform");
         }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void replacesSecretPlaceholdersAtAnyDepth() throws Exception {
+        var placeholder = SecretPlaceholder.of("admin_password");
+        var vars = Map.<String, Object>of(
+                "manifest_file", "stringData:\n  pw: " + placeholder,
+                "docker_compose_file", Map.of("services", List.of(Map.of("environment", Map.of("PW", placeholder)))),
+                "count", 3);
+        var bundle = new WorkspaceBundle();
+
+        new ExtraVarsBuilder().write(jobId, context(vars), bundle);
+
+        var text = bundle.text("env/extravars");
+        assertThat(text).doesNotContain(placeholder);
+        var extravars = parse(text);
+        assertThat(extravars.get("manifest_file")).isEqualTo("stringData:\n  pw: pw-789");
+        var services = (List<Map<String, Object>>) ((Map<String, Object>) extravars.get("docker_compose_file")).get("services");
+        assertThat(services.get(0).get("environment")).isEqualTo(Map.of("PW", "pw-789"));
+        assertThat(extravars.get("count")).isEqualTo(3);
+    }
+
+    @Test
+    void rejectsPlaceholderWithoutSecretVariable() {
+        assertThatThrownBy(() -> new ExtraVarsBuilder().write(jobId,
+                context(Map.of("file", SecretPlaceholder.of("unknown"))), new WorkspaceBundle()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("'unknown'");
     }
 }
