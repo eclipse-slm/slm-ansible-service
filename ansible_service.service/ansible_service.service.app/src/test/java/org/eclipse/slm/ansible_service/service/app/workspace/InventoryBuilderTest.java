@@ -12,8 +12,10 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.AbstractConstruct;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 import org.yaml.snakeyaml.nodes.Node;
+import org.yaml.snakeyaml.nodes.NodeId;
 import org.yaml.snakeyaml.nodes.ScalarNode;
 import org.yaml.snakeyaml.nodes.Tag;
+import org.yaml.snakeyaml.resolver.Resolver;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -113,7 +115,7 @@ class InventoryBuilderTest {
         assertThat(((Map<String, Object>) all.get("hosts")).keySet()).containsExactly("localhost");
     }
 
-    /** YAML 1.1 loader (as used by Ansible/PyYAML) that maps !unsafe scalars to plain strings. */
+    /** YAML 1.1 loader (as used by Ansible/PyYAML) ; like ansible-core 2.19 and newer it types !unsafe scalars by their text. */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> loadYaml11(String yaml) {
         var constructor = new SafeConstructor(new LoaderOptions()) {
@@ -121,7 +123,10 @@ class InventoryBuilderTest {
                 this.yamlConstructors.put(new Tag("!unsafe"), new AbstractConstruct() {
                     @Override
                     public Object construct(Node node) {
-                        return constructScalar((ScalarNode) node);
+                        var value = constructScalar((ScalarNode) node);
+                        assertThat(new Resolver().resolve(NodeId.scalar, value, true))
+                                .as("type of !unsafe \"%s\"", value).isEqualTo(Tag.STR);
+                        return value;
                     }
                 });
             }
@@ -131,7 +136,7 @@ class InventoryBuilderTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"12345678", "0x1F", "1_000", "12:30:00", "yes", "no", "on", "off", "y", "true",
-            "null", "~", "1e5", ".5", "0o17", "017", "2001-12-14", "+12", "-1.5"})
+            "null", "~", "1e5", ".5", "0o17", "017", "2001-12-14", "+12", "-1.5", "", "!", "*"})
     void yaml11AmbiguousStringsStayStrings(String value) {
         var host = new ResolvedHost("10.0.0.10", UUID.randomUUID(), List.of("ssh"), "ssh", 22, value, value, null, false);
         var bundle = new WorkspaceBundle();
@@ -346,7 +351,7 @@ class InventoryBuilderTest {
         assertThat(children.get("ssh").get("hosts")).hasSize(5);
         for (var i = 1; i <= 5; i++) {
             var yaml = bundle.text("inventory/host_vars/10.1.0." + i + ".yml");
-            assertThat(yaml).contains("ansible_password: !unsafe \"pw" + (i - 1) + "\"");
+            assertThat(yaml).contains("ansible_password: \"pw" + (i - 1) + "\"");
             assertThat(loadYaml11(yaml)).containsEntry("ansible_host", "10.1.0." + i)
                     .containsEntry("resource_id", new UUID(0, i).toString());
         }
