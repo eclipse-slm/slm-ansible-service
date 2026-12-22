@@ -130,8 +130,8 @@ public class VaultSecretReaderFactory {
                                        Set<String> callerSecretEngines) implements VaultSecretReader {
 
         @Override
-        public Credential credential(UUID credentialId) {
-            return this.user.credential(credentialId);
+        public Credential credential(UUID credentialId, String path) {
+            return this.user.credential(credentialId, path);
         }
 
         @Override
@@ -173,8 +173,8 @@ public class VaultSecretReaderFactory {
     private record ClientSecretReader(Supplier<VaultClient> client) implements VaultSecretReader {
 
         @Override
-        public Credential credential(UUID credentialId) {
-            return new VaultCredentialRepository(this.client.get()).findCredentialOrThrow(credentialId);
+        public Credential credential(UUID credentialId, String path) {
+            return new VaultCredentialRepository(this.client.get()).findCredentialOrThrow(credentialId, path);
         }
 
         @Override

@@ -420,7 +420,7 @@ class JobServiceTest {
 
     private static ExecutionTargets targets(UUID resourceId) {
         return new ExecutionTargets(null, Map.of(), null, List.of(
-                new ExecutionTargetHost("h1", resourceId, List.of(), "ssh", 22, "root", null, false)));
+                new ExecutionTargetHost("h1", resourceId, List.of(), "ssh", 22, "root", null, null, false)));
     }
 
     private static List<AnsibleJobTargetDTO> targetsOf(UUID... resourceIds) {

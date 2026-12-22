@@ -234,7 +234,7 @@ user's own JWT login.
 `security.admin-role` (default `slm-admin`) of the same issuer. Jobs are never visible across issuers; other jobs answer 404.
 
 **Secret engines.** Caller supplied refs (`secretRefs`, `repoCredentialRef`) must not address the `credentials`
-engine (host credentials are only read through the `credentialId` that resource management returns for the target) and
+engine (host credentials are only read through the `credentialId` and `credentialPath` that resource management returns for the target) and
 must not contain `.` or `..` segments. `secretOutputPath` must be a relative path of plain segments below one of
 `security.secret-output-prefixes` (default `resources`; empty disables the channel), never below `credentials`. The
 Vault login for the output path happens at job creation, because the user token may have expired when the job ends.
@@ -343,7 +343,7 @@ Resource Management and Service Management use the `ansible_service.service.clie
   `ServiceJobEventHandler`); events with other or no correlation are ignored; a failing handler never stops the listener.
   Handlers must be idempotent and process final statuses only.
 * **Execution targets.** The ansible_service calls `POST /resources/execution-targets` of Resource Management with the
-  user's token to get hosts (name, address, port, connection type, groups, `credentialId`), the capability service
+  user's token to get hosts (name, address, port, connection type, groups, `credentialId`, `credentialPath`), the capability service
   secret reference and the service meta.
 * Because the registries are in memory, **only one replica of Resource Management and of Service Management** may consume the job events.
 
