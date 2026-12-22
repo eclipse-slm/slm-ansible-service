@@ -152,7 +152,7 @@ Full description: [Playbook author guide](https://github.com/eclipse-slm/slm/blo
 
 **Version.** The contract has a version `MAJOR.MINOR` (major: breaking, minor: additive), currently **1.0** (`PlaybookContract` in `ansible_service.api`, reported by `GET /admin/status` as `playbookContract`). Capabilities declare the version they were written for (`"playbookContract"` in `capability.json`); Resource Management accepts a capability with Ansible actions only if the major is equal and the minor not greater. Changing anything below requires a new contract version.
 
-**Extra vars** (`env/extravars`). Every string value is tagged `!unsafe` (never templated).
+**Extra vars** (`env/extravars`). Every string value that could be a template is tagged `!unsafe` (never templated); strings that look like another type (`no`, `0123`, empty) stay strings.
 
 ```yaml
 slm:

@@ -16,8 +16,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Writes env/extravars as YAML (flow style, i.e. JSON-compatible) in which every string value is tagged
- * {@code !unsafe}: Ansible must never template caller- or data-controlled strings ({@code {{ ... }}} in a variable
+ * Writes env/extravars as YAML (flow style, i.e. JSON-compatible) in which every string value that could be
+ * a template is tagged {@code !unsafe} (see {@link UnsafeStrings}): Ansible must never template caller- or data-controlled strings ({@code {{ ... }}} in a variable
  * value would otherwise be evaluated, including lookups, when the variable is used). Mapping keys are plain.
  * Non-string scalars keep their type. Caller variables must not use the reserved
  * names {@code slm}/{@code slm_secrets}, names starting with {@code ansible_} (connection/become settings,
@@ -148,7 +148,10 @@ public class ExtraVarsBuilder {
             }
             out.append(']');
         } else if (node.isString()) {
-            out.append("!unsafe ").append(JSON.writeValueAsString(node.asString()));
+            if (UnsafeStrings.needsTag(node.asString())) {
+                out.append("!unsafe ");
+            }
+            out.append(JSON.writeValueAsString(node.asString()));
         } else {
             out.append(JSON.writeValueAsString(node));
         }
