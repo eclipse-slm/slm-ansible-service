@@ -424,6 +424,10 @@ public class JobService {
         if (request.secretVars() != null && request.secretVars().size() > MAX_SECRET_VARS) {
             throw new IllegalArgumentException("secretVars must not contain more than " + MAX_SECRET_VARS + " entries");
         }
+        if (request.vars() != null) {
+            // rejects placeholders without a secret variable; the values are only inserted for the job container
+            ExtraVarsBuilder.resolveSecretPlaceholders(request.vars(), request.secretVars());
+        }
     }
 
     private static void maxLength(String value, int max, String field) {

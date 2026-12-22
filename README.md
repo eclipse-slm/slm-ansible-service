@@ -169,6 +169,12 @@ slm_secrets:
 # plus every key of the request's `vars` as top-level variable
 ```
 
+**Secrets inside normal variables.** `vars` are stored with the job request, `secretVars` are not. A document that
+contains a secret (compose file, manifest) carries the placeholder `__slm_secret__<name>__` instead (`SecretPlaceholder`
+in `ansible_service.api`; `<name>` is a key of `secretVars`: letters and digits, separated by single underscores). The
+service replaces it in all string values of `vars` when it writes `env/extravars`, so the playbook gets the complete
+document. A placeholder without matching entry in `secretVars` is rejected with 400.
+
 Reserved names (rejected with 400): `slm`, `slm_secrets`, names starting with `ansible_`, `inventory_` or `playbook_`,
 and Ansible magic variables (`hostvars`, `groups`, `inventory_hostname`, ...).
 

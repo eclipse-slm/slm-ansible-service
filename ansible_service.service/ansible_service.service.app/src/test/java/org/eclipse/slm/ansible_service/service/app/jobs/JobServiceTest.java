@@ -1,5 +1,6 @@
 package org.eclipse.slm.ansible_service.service.app.jobs;
 
+import org.eclipse.slm.ansible_service.api.SecretPlaceholder;
 import org.eclipse.slm.ansible_service.api.model.*;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.eclipse.slm.ansible_service.service.app.context.JobContextResolver;
@@ -123,6 +124,28 @@ class JobServiceTest {
     void missingActionIsRejected() {
         assertThatThrownBy(() -> service.create(new AnsibleJobCreateRequest(null, null, null, null, null, null), identity))
                 .isInstanceOf(IllegalArgumentException.class);
+        verify(jobs, never()).save(any());
+    }
+
+    private static AnsibleJobCreateRequest requestWithComposeFile(String composeFile) {
+        var request = request("https://git/r.git", "install.yml");
+        return new AnsibleJobCreateRequest(request.action(), null, "svc", Map.of("docker_compose_file", composeFile),
+                request.secretVars(), request.correlation());
+    }
+
+    @Test
+    void secretPlaceholderIsStoredInsteadOfTheSecret() {
+        var placeholder = SecretPlaceholder.of("p");
+
+        var job = service.create(requestWithComposeFile("PW: " + placeholder), identity);
+
+        assertThat(job.getRequestJson()).contains(placeholder).doesNotContain("pw-12345");
+    }
+
+    @Test
+    void secretPlaceholderWithoutSecretVariableIsRejectedBeforeSaving() {
+        assertThatThrownBy(() -> service.create(requestWithComposeFile(SecretPlaceholder.of("unknown")), identity))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("'unknown'");
         verify(jobs, never()).save(any());
     }
 
