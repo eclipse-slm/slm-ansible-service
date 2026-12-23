@@ -60,8 +60,8 @@
     <properties>
         <revision>1.0.1</revision>
         <!-- Version of the slm-common modules (common.*, https://github.com/eclipse-slm/slm-common) this service is built against !-->
-        <slm.common.version>1.0.0</slm.common.version>
-        <vault.client.version>1.2.0</vault.client.version>
+        <slm.common.version>1.0.1</slm.common.version>
+        <vault.client.version>1.2.1</vault.client.version>
         <java.version>21</java.version>
         <resource.delimiter>^</resource.delimiter>
         <maven.compiler.source>${java.version}</maven.compiler.source>
