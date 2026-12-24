@@ -86,7 +86,7 @@
         <testcontainers.version>2.0.5</testcontainers.version>
         <docker-java.ansible-service.version>3.7.1</docker-java.ansible-service.version>
         <commons-compress.version>1.28.0</commons-compress.version>
-        <jgit.version>7.8.1.202611041320-r</jgit.version>
+        <jgit.version>8.0.0.202612020050-r</jgit.version>
         <docker.image.registry>ghcr.io/eclipse-slm</docker.image.registry>
         <docker.image.skip>false</docker.image.skip>
     </properties>
