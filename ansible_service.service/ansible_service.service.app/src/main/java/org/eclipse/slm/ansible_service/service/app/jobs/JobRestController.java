@@ -158,6 +158,10 @@ public class JobRestController implements AnsibleJobsRestApi {
     @Override
     public ResponseEntity<AnsibleJobDTO> cancelJob(UUID jobId) {
         return withAccessibleJob(jobId, j -> {
+            var auth = auth().orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
+            if (!this.accessGuard.canCancel(j, auth.getToken().getSubject(), issuer(auth.getToken()), auth)) {
+                throw problem(HttpStatus.FORBIDDEN, "Only the owner of a job can cancel it");
+            }
             if (j.getStatus().isFinal()) {
                 throw problem(HttpStatus.CONFLICT, JOB_ALREADY_FINISHED);
             }

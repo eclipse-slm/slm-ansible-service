@@ -1,6 +1,7 @@
 package org.eclipse.slm.ansible_service.service.app.workspace;
 
 import tools.jackson.databind.ObjectMapper;
+import org.eclipse.slm.ansible_service.api.SecretPlaceholder;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.eclipse.slm.ansible_service.service.app.context.ResolvedJobContext;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,10 @@ class ExtraVarsBuilderTest {
     private final UUID resourceId = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private final UUID csId = UUID.fromString("44444444-4444-4444-4444-444444444444");
 
-    /** Parses like Ansible: YAML in which the {@code !unsafe} tag marks strings that are never templated. */
+    /**
+     * Parses like ansible-core 2.19 and newer: YAML in which the {@code !unsafe} tag marks strings that are never
+     * templated and the type of a tagged scalar is determined from its text, whether it is quoted or not.
+     */
     private static Map<String, Object> parse(String text) {
         return unwrap(parseRaw(text));
     }
@@ -31,7 +35,11 @@ class ExtraVarsBuilderTest {
                         new org.yaml.snakeyaml.constructor.AbstractConstruct() {
                             @Override
                             public Object construct(org.yaml.snakeyaml.nodes.Node node) {
-                                return new Unsafe(constructScalar((org.yaml.snakeyaml.nodes.ScalarNode) node));
+                                var value = constructScalar((org.yaml.snakeyaml.nodes.ScalarNode) node);
+                                assertThat(new org.yaml.snakeyaml.resolver.Resolver()
+                                        .resolve(org.yaml.snakeyaml.nodes.NodeId.scalar, value, true))
+                                        .as("type of !unsafe \"%s\"", value).isEqualTo(org.yaml.snakeyaml.nodes.Tag.STR);
+                                return new Unsafe(value);
                             }
                         });
             }
@@ -172,13 +180,13 @@ class ExtraVarsBuilderTest {
         assertThat(extravars).containsEntry("nothing", null);
     }
 
-    /** Every string value (not key) must be tagged !unsafe, so Ansible never templates it. */
+    /** Every string value (not key) that could be a template must be tagged !unsafe, so Ansible never templates it. */
     private static void assertAllStringsUnsafe(Object o, String path) {
         if (o instanceof Map<?, ?> m) {
             m.forEach((k, v) -> assertAllStringsUnsafe(v, path + "." + k));
         } else if (o instanceof List<?> l) {
             for (var e : l) assertAllStringsUnsafe(e, path + "[]");
-        } else if (o instanceof String) {
+        } else if (o instanceof String s && UnsafeStrings.needsTag(s)) {
             org.junit.jupiter.api.Assertions.fail("string value not tagged !unsafe at " + path);
         }
     }
@@ -203,6 +211,28 @@ class ExtraVarsBuilderTest {
     }
 
     @Test
+    void stringsThatLookLikeOtherTypesStayStrings() {
+        var values = List.of("", " ", "no", "yes", "on", "true", "null", "~", "0022", "0123456", "1.10", "1e5", "0x1F",
+                "1_000", "22:22", "12:30:00", "2026-12-22", "2026-12-22 10:00:00 +1", ".inf", "-.INF", ".NaN", "=", "<<",
+                "!", "&", "*");
+        var vars = Map.<String, Object>of("docker_compose_file", Map.of("restart", "no", "values", values), "password", "0123");
+        var bundle = new WorkspaceBundle();
+        new ExtraVarsBuilder().write(jobId, context(vars), bundle);
+
+        var extravars = parse(bundle.text("env/extravars"));
+        assertThat(extravars.get("docker_compose_file")).isEqualTo(Map.of("restart", "no", "values", values));
+        assertThat(extravars).containsEntry("password", "0123");
+    }
+
+    @Test
+    void everythingThatCouldBeATemplateNeedsTheTag() {
+        for (var value : List.of("{{ x }}", "{% if x %}", "{# x #}", "{", "}", "#jinja2:variable_start_string:'[%'", "a%b",
+                "[x]", "no\n", "a\nb", "p@ss", "ä")) {
+            assertThat(UnsafeStrings.needsTag(value)).as(value).isTrue();
+        }
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void platformBlockContainsOnlyTheConfiguredPublicFields() {
         var bundle = new WorkspaceBundle();
@@ -222,5 +252,33 @@ class ExtraVarsBuilderTest {
             builder.write(jobId, context(Map.of()), bundle);
             assertThat((Map<String, Object>) parse(bundle.text("env/extravars")).get("slm")).doesNotContainKey("platform");
         }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void replacesSecretPlaceholdersAtAnyDepth() throws Exception {
+        var placeholder = SecretPlaceholder.of("admin_password");
+        var vars = Map.<String, Object>of(
+                "manifest_file", "stringData:\n  pw: " + placeholder,
+                "docker_compose_file", Map.of("services", List.of(Map.of("environment", Map.of("PW", placeholder)))),
+                "count", 3);
+        var bundle = new WorkspaceBundle();
+
+        new ExtraVarsBuilder().write(jobId, context(vars), bundle);
+
+        var text = bundle.text("env/extravars");
+        assertThat(text).doesNotContain(placeholder);
+        var extravars = parse(text);
+        assertThat(extravars.get("manifest_file")).isEqualTo("stringData:\n  pw: pw-789");
+        var services = (List<Map<String, Object>>) ((Map<String, Object>) extravars.get("docker_compose_file")).get("services");
+        assertThat(services.get(0).get("environment")).isEqualTo(Map.of("PW", "pw-789"));
+        assertThat(extravars.get("count")).isEqualTo(3);
+    }
+
+    @Test
+    void rejectsPlaceholderWithoutSecretVariable() {
+        assertThatThrownBy(() -> new ExtraVarsBuilder().write(jobId,
+                context(Map.of("file", SecretPlaceholder.of("unknown"))), new WorkspaceBundle()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("'unknown'");
     }
 }

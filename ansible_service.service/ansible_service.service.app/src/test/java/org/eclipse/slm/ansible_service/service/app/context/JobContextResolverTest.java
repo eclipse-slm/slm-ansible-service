@@ -44,7 +44,7 @@ class JobContextResolverTest {
 
     private final VaultSecretReader vault = new VaultSecretReader() {
         @Override
-        public Credential credential(UUID id) {
+        public Credential credential(UUID id, String path) {
             if (id.equals(keyCred)) return new Credential(id, "k", List.of(), new CredentialDataKeyPair("PRIVATE", "PUBLIC"));
             if (id.equals(pwCred)) return new Credential(id, "p", List.of(), new CredentialDataUsernamePassword("admin", "winpw"));
             throw new RuntimeException("permission denied");
@@ -59,9 +59,13 @@ class JobContextResolverTest {
         }
     };
 
+    private static String pathOf(UUID credentialId) {
+        return credentialId == null ? null : "group/" + credentialId;
+    }
+
     private ExecutionTargets targets(UUID credentialId) {
         return new ExecutionTargets(csId, Map.of("v", "1"), new VaultSecretRef("capabilities", csId.toString()),
-                List.of(new ExecutionTargetHost("10.0.0.5", resourceId, List.of("ssh"), "ssh", 22, "ubuntu", credentialId, false)));
+                List.of(new ExecutionTargetHost("10.0.0.5", resourceId, List.of("ssh"), "ssh", 22, "ubuntu", credentialId, pathOf(credentialId), false)));
     }
 
     private AnsibleJobCreateRequest request(List<NamedSecretRef> refs, VaultSecretRef repoCred) {
@@ -77,7 +81,7 @@ class JobContextResolverTest {
     private static VaultSecretReader failingCredentials(Supplier<RuntimeException> error) {
         return new VaultSecretReader() {
             @Override
-            public Credential credential(UUID id) {
+            public Credential credential(UUID id, String path) {
                 throw error.get();
             }
 
@@ -183,7 +187,7 @@ class JobContextResolverTest {
     void usernamePasswordCredentialWithBlankUsernameFallsBackToResourceManagementUsername(String username) {
         var reader = new VaultSecretReader() {
             @Override
-            public Credential credential(UUID id) {
+            public Credential credential(UUID id, String path) {
                 return new Credential(id, "p", List.of(), new CredentialDataUsernamePassword(username, "winpw"));
             }
 
@@ -208,7 +212,7 @@ class JobContextResolverTest {
         when(credential.getData()).thenReturn(data);
         var reader = new VaultSecretReader() {
             @Override
-            public Credential credential(UUID id) {
+            public Credential credential(UUID id, String path) {
                 return credential;
             }
 
@@ -287,8 +291,8 @@ class JobContextResolverTest {
     void vaultKvConnectionFailureFailsWithDependencyUnavailable() {
         var reader = new VaultSecretReader() {
             @Override
-            public Credential credential(UUID id) {
-                return vault.credential(id);
+            public Credential credential(UUID id, String path) {
+                return vault.credential(id, path);
             }
 
             @Override
@@ -491,7 +495,7 @@ class JobContextResolverTest {
     private static VaultSecretReader touching(AtomicBoolean touched) {
         return new VaultSecretReader() {
             @Override
-            public Credential credential(UUID id) {
+            public Credential credential(UUID id, String path) {
                 touched.set(true);
                 throw new AssertionError("vault must not be called");
             }
@@ -558,11 +562,37 @@ class JobContextResolverTest {
         assertNoSecretsAnywhere(e);
     }
 
+    @Test
+    void credentialIsReadFromThePathOfTheTarget() {
+        var paths = new java.util.ArrayList<String>();
+        var reader = new VaultSecretReader() {
+            @Override
+            public Credential credential(UUID id, String path) {
+                paths.add(path);
+                return vault.credential(id, path);
+            }
+
+            @Override
+            public Optional<Map<String, String>> kv(String engine, String path) {
+                return vault.kv(engine, path);
+            }
+        };
+        new JobContextResolver().resolve(request(List.of(), null), req -> targets(keyCred), reader);
+        assertThat(paths).containsExactly(pathOf(keyCred));
+    }
+
+    @Test
+    void credentialWithoutPathIsRejected() {
+        var host = new ExecutionTargetHost("10.0.0.5", resourceId, List.of("ssh"), "ssh", 22, "ubuntu", keyCred, null, false);
+        var e = failWith(request(List.of(), null), req -> new ExecutionTargets(null, Map.of(), null, List.of(host)), vault);
+        assertThat(e.getErrorCode()).isEqualTo(AnsibleJobErrorCode.SECRET_ACCESS_DENIED);
+    }
+
     private ExecutionTargets twoHostTargets() {
         var second = UUID.randomUUID();
         return new ExecutionTargets(null, Map.of(), null, List.of(
-                new ExecutionTargetHost("10.0.0.5", resourceId, List.of("ssh"), "ssh", 22, "ubuntu", pwCred, false),
-                new ExecutionTargetHost("10.0.0.6", second, List.of("ssh"), "ssh", 22, "ubuntu", keyCred, false)));
+                new ExecutionTargetHost("10.0.0.5", resourceId, List.of("ssh"), "ssh", 22, "ubuntu", pwCred, pathOf(pwCred), false),
+                new ExecutionTargetHost("10.0.0.6", second, List.of("ssh"), "ssh", 22, "ubuntu", keyCred, pathOf(keyCred), false)));
     }
 
     @Test

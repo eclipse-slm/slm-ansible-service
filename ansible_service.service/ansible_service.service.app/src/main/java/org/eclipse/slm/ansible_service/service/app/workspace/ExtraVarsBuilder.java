@@ -3,9 +3,11 @@ package org.eclipse.slm.ansible_service.service.app.workspace;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import org.eclipse.slm.ansible_service.api.SecretPlaceholder;
 import org.eclipse.slm.ansible_service.service.app.config.AnsibleServiceProperties;
 import org.eclipse.slm.ansible_service.service.app.context.ResolvedJobContext;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,12 +16,14 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Writes env/extravars as YAML (flow style, i.e. JSON-compatible) in which every string value is tagged
- * {@code !unsafe}: Ansible must never template caller- or data-controlled strings ({@code {{ ... }}} in a variable
+ * Writes env/extravars as YAML (flow style, i.e. JSON-compatible) in which every string value that could be
+ * a template is tagged {@code !unsafe} (see {@link UnsafeStrings}): Ansible must never template caller- or data-controlled strings ({@code {{ ... }}} in a variable
  * value would otherwise be evaluated, including lookups, when the variable is used). Mapping keys are plain.
  * Non-string scalars keep their type. Caller variables must not use the reserved
  * names {@code slm}/{@code slm_secrets}, names starting with {@code ansible_} (connection/become settings,
  * extravars have the highest precedence), {@code inventory_} or {@code playbook_}, or Ansible magic variables.
+ * {@link SecretPlaceholder Placeholders} of secret variables in caller variables are replaced here, i.e. only in the
+ * file of the job container, never in the stored request.
  */
 public class ExtraVarsBuilder {
 
@@ -63,6 +67,35 @@ public class ExtraVarsBuilder {
         }
     }
 
+    /**
+     * The caller variables with the placeholders of secret variables in their string values (at any depth) replaced.
+     * Shared by the request validation at create time and {@link #write}.
+     *
+     * @throws IllegalArgumentException if a placeholder references a variable that is not in {@code secretVars}
+     */
+    public static Map<String, Object> resolveSecretPlaceholders(Map<String, Object> vars, Map<String, String> secretVars) {
+        var result = new LinkedHashMap<String, Object>();
+        vars.forEach((name, value) -> result.put(name, resolveValue(value, secretVars)));
+        return result;
+    }
+
+    private static Object resolveValue(Object value, Map<String, String> secretVars) {
+        if (value instanceof String s) {
+            return SecretPlaceholder.resolve(s, secretVars);
+        }
+        if (value instanceof Map<?, ?> map) {
+            var result = new LinkedHashMap<Object, Object>();
+            map.forEach((key, entry) -> result.put(key, resolveValue(entry, secretVars)));
+            return result;
+        }
+        if (value instanceof List<?> list) {
+            var result = new ArrayList<Object>(list.size());
+            list.forEach(entry -> result.add(resolveValue(entry, secretVars)));
+            return result;
+        }
+        return value;
+    }
+
     public void write(UUID jobId, ResolvedJobContext context, WorkspaceBundle bundle) {
         validateVariableNames(context.vars().keySet());
 
@@ -79,7 +112,7 @@ public class ExtraVarsBuilder {
         secrets.put("params", context.secretVars());
         secrets.put("refs", context.secretRefs());
 
-        var extravars = new LinkedHashMap<String, Object>(context.vars());
+        var extravars = new LinkedHashMap<String, Object>(resolveSecretPlaceholders(context.vars(), context.secretVars()));
         extravars.put("slm", slm);
         extravars.put("slm_secrets", secrets);
 
@@ -115,7 +148,10 @@ public class ExtraVarsBuilder {
             }
             out.append(']');
         } else if (node.isString()) {
-            out.append("!unsafe ").append(JSON.writeValueAsString(node.asString()));
+            if (UnsafeStrings.needsTag(node.asString())) {
+                out.append("!unsafe ");
+            }
+            out.append(JSON.writeValueAsString(node.asString()));
         } else {
             out.append(JSON.writeValueAsString(node));
         }

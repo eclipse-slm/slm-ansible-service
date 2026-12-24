@@ -176,6 +176,7 @@ public class JobService {
         job.setOwnerIssuer(identity.issuer());
         job.setOwner(identity.subject());
         job.setSystemJob(identity.system());
+        job.setOnBehalfOf(isBlank(request.onBehalfOf()) ? null : request.onBehalfOf().trim());
         job.setStatus(AnsibleJobStatus.PENDING);
         job.setRepo(action.repo());
         job.setRef(action.ref());
@@ -304,7 +305,8 @@ public class JobService {
     public List<AnsibleJobEntity> list(String subject, String issuer, boolean admin) {
         return admin
                 ? this.jobs.findByOwnerIssuerOrderByCreatedAtDesc(issuer)
-                : this.jobs.findByOwnerIssuerAndOwnerOrderByCreatedAtDesc(issuer, subject);
+                : this.jobs.findByOwnerIssuerAndOwnerOrOwnerIssuerAndOnBehalfOfOrderByCreatedAtDesc(
+                        issuer, subject, issuer, subject);
     }
 
     /**
@@ -356,6 +358,7 @@ public class JobService {
         maxLength(action.playbook(), MAX_TEXT_LENGTH, "action.playbook");
         maxLength(action.image(), MAX_IMAGE_LENGTH, "action.image");
         maxLength(request.serviceName(), MAX_TEXT_LENGTH, "serviceName");
+        maxLength(request.onBehalfOf(), AnsibleJobEntity.OWNER_MAX_LENGTH, "onBehalfOf");
         if (request.correlation() != null) {
             maxLength(request.correlation().type(), MAX_TEXT_LENGTH, "correlation.type");
             maxLength(request.correlation().id(), MAX_TEXT_LENGTH, "correlation.id");
@@ -421,6 +424,10 @@ public class JobService {
         if (request.secretVars() != null && request.secretVars().size() > MAX_SECRET_VARS) {
             throw new IllegalArgumentException("secretVars must not contain more than " + MAX_SECRET_VARS + " entries");
         }
+        if (request.vars() != null) {
+            // rejects placeholders without a secret variable; the values are only inserted for the job container
+            ExtraVarsBuilder.resolveSecretPlaceholders(request.vars(), request.secretVars());
+        }
     }
 
     private static void maxLength(String value, int max, String field) {
@@ -445,7 +452,8 @@ public class JobService {
     private static String requestJsonWithoutSecrets(AnsibleJobCreateRequest request) {
         try {
             return JSON.writeValueAsString(new AnsibleJobCreateRequest(request.action(), request.targets(),
-                    request.serviceName(), request.vars(), null, request.correlation(), request.secretOutputPath()));
+                    request.serviceName(), request.vars(), null, request.correlation(), request.secretOutputPath(),
+                    request.onBehalfOf()));
         } catch (Exception e) {
             // the request is user input: no cause, no message
             throw new IllegalArgumentException("Request cannot be serialized (" + e.getClass().getSimpleName() + ")");

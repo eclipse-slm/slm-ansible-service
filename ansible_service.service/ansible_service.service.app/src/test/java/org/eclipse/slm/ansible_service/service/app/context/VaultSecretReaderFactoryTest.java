@@ -75,7 +75,7 @@ class VaultSecretReaderFactoryTest {
 
         reader.kv("registries", "a");
         reader.kv("git", "b");
-        assertThatThrownBy(() -> reader.credential(UUID.randomUUID())).isInstanceOf(CredentialNotFoundException.class);
+        assertThatThrownBy(() -> reader.credential(UUID.randomUUID(), "group/id")).isInstanceOf(CredentialNotFoundException.class);
         reader.kv("registries", "c");
 
         assertThat(logins).hasValue(1);

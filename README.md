@@ -152,7 +152,7 @@ Full description: [Playbook author guide](https://github.com/eclipse-slm/slm/blo
 
 **Version.** The contract has a version `MAJOR.MINOR` (major: breaking, minor: additive), currently **1.0** (`PlaybookContract` in `ansible_service.api`, reported by `GET /admin/status` as `playbookContract`). Capabilities declare the version they were written for (`"playbookContract"` in `capability.json`); Resource Management accepts a capability with Ansible actions only if the major is equal and the minor not greater. Changing anything below requires a new contract version.
 
-**Extra vars** (`env/extravars`). Every string value is tagged `!unsafe` (never templated).
+**Extra vars** (`env/extravars`). Every string value that could be a template is tagged `!unsafe` (never templated); strings that look like another type (`no`, `0123`, empty) stay strings.
 
 ```yaml
 slm:
@@ -168,6 +168,12 @@ slm_secrets:
   refs: { <name>: { ... } }        # action.secretRefs by name
 # plus every key of the request's `vars` as top-level variable
 ```
+
+**Secrets inside normal variables.** `vars` are stored with the job request, `secretVars` are not. A document that
+contains a secret (compose file, manifest) carries the placeholder `__slm_secret__<name>__` instead (`SecretPlaceholder`
+in `ansible_service.api`; `<name>` is a key of `secretVars`: letters and digits, separated by single underscores). The
+service replaces it in all string values of `vars` when it writes `env/extravars`, so the playbook gets the complete
+document. A placeholder without matching entry in `secretVars` is rejected with 400.
 
 Reserved names (rejected with 400): `slm`, `slm_secrets`, names starting with `ansible_`, `inventory_` or `playbook_`,
 and Ansible magic variables (`hostvars`, `groups`, `inventory_hostname`, ...).
@@ -228,7 +234,7 @@ user's own JWT login.
 `security.admin-role` (default `slm-admin`) of the same issuer. Jobs are never visible across issuers; other jobs answer 404.
 
 **Secret engines.** Caller supplied refs (`secretRefs`, `repoCredentialRef`) must not address the `credentials`
-engine (host credentials are only read through the `credentialId` that resource management returns for the target) and
+engine (host credentials are only read through the `credentialId` and `credentialPath` that resource management returns for the target) and
 must not contain `.` or `..` segments. `secretOutputPath` must be a relative path of plain segments below one of
 `security.secret-output-prefixes` (default `resources`; empty disables the channel), never below `credentials`. The
 Vault login for the output path happens at job creation, because the user token may have expired when the job ends.
@@ -337,7 +343,7 @@ Resource Management and Service Management use the `ansible_service.service.clie
   `ServiceJobEventHandler`); events with other or no correlation are ignored; a failing handler never stops the listener.
   Handlers must be idempotent and process final statuses only.
 * **Execution targets.** The ansible_service calls `POST /resources/execution-targets` of Resource Management with the
-  user's token to get hosts (name, address, port, connection type, groups, `credentialId`), the capability service
+  user's token to get hosts (name, address, port, connection type, groups, `credentialId`, `credentialPath`), the capability service
   secret reference and the service meta.
 * Because the registries are in memory, **only one replica of Resource Management and of Service Management** may consume the job events.
 

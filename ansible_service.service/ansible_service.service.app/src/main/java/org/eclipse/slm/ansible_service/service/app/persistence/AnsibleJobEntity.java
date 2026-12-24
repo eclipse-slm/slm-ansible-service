@@ -38,6 +38,10 @@ public class AnsibleJobEntity {
     @Column(nullable = false, length = OWNER_MAX_LENGTH)
     private String owner;
 
+    /** Subject of a user (same issuer) who may see the job although the service account owns it, or null. */
+    @Column(length = OWNER_MAX_LENGTH)
+    private String onBehalfOf;
+
     private boolean systemJob;
 
     @Enumerated(EnumType.STRING)
@@ -111,6 +115,8 @@ public class AnsibleJobEntity {
     public void setOwnerIssuer(String ownerIssuer) { this.ownerIssuer = ownerIssuer; }
     public String getOwner() { return owner; }
     public void setOwner(String owner) { this.owner = owner; }
+    public String getOnBehalfOf() { return onBehalfOf; }
+    public void setOnBehalfOf(String onBehalfOf) { this.onBehalfOf = onBehalfOf; }
     public boolean isSystemJob() { return systemJob; }
     public void setSystemJob(boolean systemJob) { this.systemJob = systemJob; }
     public AnsibleJobStatus getStatus() { return status; }

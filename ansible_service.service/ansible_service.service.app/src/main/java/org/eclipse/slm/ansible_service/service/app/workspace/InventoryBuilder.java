@@ -20,7 +20,8 @@ import java.util.regex.Pattern;
  *     {@code <name>_<resourceId>} if that is still ambiguous); {@code ansible_host} stays the address.
  *     Host vars and key files are named after the inventory hostname.</li>
  *     <li>Credentials ({@code ansible_user}, {@code ansible_password}, {@code ansible_become_user},
- *     {@code ansible_become_pass}) are written as {@code !unsafe} scalars so Ansible never templates them.</li>
+ *     {@code ansible_become_pass}) are written as {@code !unsafe} scalars so Ansible never templates them
+ *     (see {@link UnsafeStrings}).</li>
  *     <li>YAML is written with SnakeYAML, whose YAML 1.1 representer quotes every string that a YAML 1.1 loader
  *     (PyYAML, used by Ansible) would read as non-string ({@code 0x1F}, {@code 1_000}, {@code 12:30:00},
  *     {@code yes}, {@code on}, {@code ~}, {@code 2001-12-14}, ...).</li>
@@ -273,13 +274,12 @@ public class InventoryBuilder {
         return new Yaml(new InventoryRepresenter(options), options).dump(value);
     }
 
-    /** String value written with Ansible's {@code !unsafe} tag, so it is never templated. */
+    /** String value written with Ansible's {@code !unsafe} tag if it could be a template. */
     record Unsafe(String value) {
     }
 
     /**
-     * Represents {@link Unsafe} as an {@code !unsafe}-tagged scalar (always quoted: the explicit tag disables
-     * implicit plain-scalar resolution). Other strings use SnakeYAML's YAML 1.1 rules.
+     * Represents {@link Unsafe} as a quoted scalar, {@code !unsafe}-tagged if {@link UnsafeStrings#needsTag needed}. Other strings use SnakeYAML's YAML 1.1 rules.
      */
     private static final class InventoryRepresenter extends Representer {
 
@@ -288,7 +288,8 @@ public class InventoryBuilder {
         InventoryRepresenter(DumperOptions options) {
             super(options);
             this.representers.put(Unsafe.class,
-                    data -> representScalar(UNSAFE, ((Unsafe) data).value(), DumperOptions.ScalarStyle.DOUBLE_QUOTED));
+                    data -> representScalar(UnsafeStrings.needsTag(((Unsafe) data).value()) ? UNSAFE : Tag.STR,
+                            ((Unsafe) data).value(), DumperOptions.ScalarStyle.DOUBLE_QUOTED));
         }
     }
 }
